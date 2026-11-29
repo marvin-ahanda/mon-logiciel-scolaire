@@ -368,6 +368,7 @@ reset role;
 \ir scenario_notes_roles.sql
 \ir scenario_bulletins.sql
 \ir scenario_smarteval.sql
+\ir scenario_smarteval_correction.sql
 \ir scenario_decisions.sql
 \ir scenario_parents.sql
 \ir scenario_edt.sql

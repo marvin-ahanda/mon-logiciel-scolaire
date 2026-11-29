@@ -16,7 +16,19 @@ export const nouvelId = () => `q${Date.now().toString(36)}${(compteur++).toStrin
 
 export function nouvelleQuestion(type = "choix") {
   return { id: nouvelId(), type, intitule: "", aide: "", obligatoire: true, points: 1, notion: "",
-           options: [t("Option {v0}", { v0: 1 })], bonnes: [], acceptees: [], echelle: { min: 1, max: 5, libelle_min: "", libelle_max: "" } }
+           options: [t("Option {v0}", { v0: 1 })], bonnes: [], acceptees: [], mode: "souple", minimum: null, tolerance: false,
+           echelle: { min: 1, max: 5, libelle_min: "", libelle_max: "" } }
+}
+
+/** Contrôle du corrigé avant enregistrement : une question à choix notée doit avoir sa bonne réponse. */
+export function controlerCorrige(questions) {
+  for (const [k, q] of questions.entries()) {
+    if (["choix", "cases", "liste"].includes(q.type) && Number(q.points) > 0 && !(q.bonnes || []).length)
+      return t("Question {v0} : indiquez la bonne réponse (bouton ✓), ou mettez 0 point si la question n'est pas notée.", { v0: k + 1 })
+    if (q.type === "courte" && q.mode === "mots" && (q.acceptees || []).length && Number(q.minimum || 1) > q.acceptees.length)
+      return t("Question {v0} : le nombre d'éléments exigés dépasse celui des éléments acceptés.", { v0: k + 1 })
+  }
+  return ""
 }
 
 /** Adresse publique de l'évaluation, sur le site où travaille l'enseignant. */

@@ -125,12 +125,20 @@ reset role; set role authenticated;
 select set_config('request.jwt.claim.sub', :'prof_a', false) \g /dev/null
 select public.smarteval_detail(:'ev'::uuid) as d \gset
 select set_config('app.d', :'d', false) \g /dev/null
-select pg_temp.verifier((current_setting('app.d')::jsonb #>> '{soumissions,0,points}')::numeric = 5 and (current_setting('app.d')::jsonb #>> '{soumissions,0,total}')::numeric = 6
-  and (current_setting('app.d')::jsonb #>> '{soumissions,0,note20}')::numeric = 16.67 and (current_setting('app.d')::jsonb #>> '{soumissions,0,a_corriger}')::int = 1
+select pg_temp.verifier((current_setting('app.d')::jsonb #>> '{soumissions,0,points}')::numeric = 5 and (current_setting('app.d')::jsonb #>> '{soumissions,0,total}')::numeric = 9
+  and (current_setting('app.d')::jsonb #>> '{soumissions,0,note20}')::numeric = 11.11 and (current_setting('app.d')::jsonb #>> '{soumissions,0,a_corriger}')::int = 1
   and (current_setting('app.d')::jsonb #>> '{soumissions,0,matricule}') = 'M1',
-  'correction : choix, cases (ordre indifférent), réponse courte souple ; paragraphe à apprécier ; élève reconnu (matricule)');
-select pg_temp.verifier((current_setting('app.d')::jsonb #>> '{soumissions,1,note20}')::numeric = 3.33 and (current_setting('app.d')::jsonb #>> '{soumissions,1,matricule}') is null,
-  'second élève : 1/6 soit 3,33/20, non reconnu dans la classe');
+  'correction : choix, cases (ordre indifférent), réponse courte souple ; paragraphe à apprécier (note provisoire 5/9) ; élève reconnu (matricule)');
+select pg_temp.verifier((current_setting('app.d')::jsonb #>> '{soumissions,1,note20}')::numeric = 2.22 and (current_setting('app.d')::jsonb #>> '{soumissions,1,matricule}') is null
+  and (current_setting('app.d')::jsonb #>> '{soumissions,1,a_corriger}')::int = 0,
+  'second élève : 1/9 soit 2,22/20 (paragraphe laissé vide : 0), non reconnu dans la classe');
+-- l'enseignant apprécie le paragraphe : la note devient définitive
+select public.smarteval_ajuster((current_setting('app.d')::jsonb #>> '{soumissions,0,id}')::uuid, 'q4', 3) as aj \gset
+select pg_temp.verifier((:'aj'::jsonb ->> 'note20')::numeric = 17.78 and (:'aj'::jsonb ->> 'a_corriger')::int = 0
+  and (select d ->> 'etat' from jsonb_array_elements(:'aj'::jsonb -> 'details') d where d ->> 'id' = 'q4') = 'juste',
+  'paragraphe apprécié par l''enseignant (3/3) : 8/9 soit 17,78/20, note définitive');
+select public.smarteval_detail(:'ev'::uuid) as d \gset
+select set_config('app.d', :'d', false) \g /dev/null
 
 -- bulle de notification : propre à l'auteur, remise à zéro après consultation
 select pg_temp.verifier((public.smarteval_notifications() ->> 'non_lues')::int = 2, 'bulle de l''enseignant : 2 soumissions');

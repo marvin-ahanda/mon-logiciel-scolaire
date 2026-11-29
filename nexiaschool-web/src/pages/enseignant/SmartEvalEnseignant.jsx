@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import FormulaireEvaluation from "../../composants/FormulaireEvaluation.jsx"
-import { DUREE_MAX, UNITES, finDuree, lienEvaluation, nouvelId, nouvelleQuestion } from "../../lib/smartevalOutils.js"
+import { DUREE_MAX, UNITES, finDuree, lienEvaluation, nouvelId, nouvelleQuestion, controlerCorrige } from "../../lib/smartevalOutils.js"
 import { dateHeure, note } from "../../lib/format.js"
 import { CHRONO_DEFAUT, ReglageChrono, controlerChrono, enregistrerChrono } from "../../composants/ChronoSmartEval.jsx"
 import { useSession } from "../../Session.jsx"
@@ -78,7 +78,7 @@ function controler(f, matiereImposee) {
     if (!q.intitule.trim()) return t("Question {v0} : écrivez l'intitulé.", { v0: k + 1 })
     if (["choix", "cases", "liste"].includes(q.type) && !q.options.some((o) => o.trim())) return t("Question {v0} : ajoutez au moins une option.", { v0: k + 1 })
   }
-  return ""
+  return controlerCorrige(f.questions)
 }
 
 export function EditeurIndependant() {

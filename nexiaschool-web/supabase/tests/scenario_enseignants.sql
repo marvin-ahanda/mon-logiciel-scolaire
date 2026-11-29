@@ -112,8 +112,11 @@ reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'ens1', false) \g /dev/null
 select pg_temp.verifier(jsonb_array_length(public.se_detail(:'se1') -> 'soumissions') = 2 and (public.se_detail(:'se1') ->> 'soumissions_max')::int = 2
-  and (public.se_detail(:'se1') -> 'soumissions' -> 0 ->> 'note20')::numeric = 20,
-  'Découverte : deux soumissions reçues et corrigées dans l''espace de l''enseignant');
+  and (public.se_detail(:'se1') -> 'soumissions' -> 0 ->> 'note20')::numeric = 10 and (public.se_detail(:'se1') -> 'soumissions' -> 0 ->> 'a_corriger')::int = 1,
+  'Découverte : deux soumissions reçues et corrigées dans l''espace de l''enseignant (note provisoire : paragraphe à apprécier)');
+\ir scenario_smarteval_correction_se.sql
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'ens1', false) \g /dev/null
 do $$ begin perform public.se_enregistrer(jsonb_build_object('id', current_setting('app.se1'), 'titre', 'X', 'competence', 'C', 'classe', '6e', 'questions', '[]'::jsonb));
   raise exception 'ÉCHEC : modification après réponses';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : SmartEval : plus de modification après les premières réponses'; end $$;

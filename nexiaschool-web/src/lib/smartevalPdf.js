@@ -1,5 +1,5 @@
 // SmartEval : copies des élèves en PDF (une copie A4 par élève) et tableau des résultats en Excel.
-import { attenduTexte, reponseTexte } from "./smarteval.js"
+import { ETATS, attenduTexte, etatDetail, reponseTexte } from "./smarteval.js"
 import { telechargerClasseur } from "./excel.js"
 import { nomDeFichier } from "./bulletinPdf.js"
 import { dateHeure, note } from "./format.js"
@@ -42,6 +42,15 @@ function entete(doc, ev, logo) {
 }
 
 /** Toutes les copies (une page A4 ou plus par élève), téléchargées en un seul PDF. */
+const COULEURS = { juste: [25, 135, 84], partiel: [13, 110, 253], faux: [220, 53, 69], vide: [220, 53, 69], a_verifier: [176, 120, 0], a_apprecier: [176, 120, 0], sans_corrige: [176, 120, 0] }
+/** Résultat d'une réponse sur la copie PDF : état et points. */
+function resultatPdf(d) {
+  const e = etatDetail(d)
+  if (e === "non_note") return "—"
+  const points = ["juste", "partiel", "faux", "vide"].includes(e) ? ` ${note(d.obtenu)}/${note(d.max)}` : ""
+  return `${t(ETATS[e])}${points}${d.ajuste ? ` (${t("enseignant")})` : ""}`
+}
+
 export async function telechargerCopiesPdf(ev) {
   const [{ jsPDF }, module] = await Promise.all([import("jspdf"), import("jspdf-autotable")])
   const autoTable = module.autoTable || module.default
@@ -55,7 +64,7 @@ export async function telechargerCopiesPdf(ev) {
     autoTable(doc, { startY: y, margin: { left: MARGE, right: MARGE }, theme: "grid", styles: { ...styles, fontSize: 8.5 },
       body: [[pdf(`${t("Nom et prénom : ")}${s.nom} ${s.prenom}`), pdf(`${t("Classe : ")}${s.classe}`), pdf(`${t("Matricule : ")}${s.matricule || "—"}`)],
              [pdf(`${t("Envoyé le : ")}${dateHeure(s.soumis_le)}`), pdf(t("Copie n° {v0}", { v0: s.numero })),
-              { content: pdf(`${t("Note : ")}${s.note20 === null ? "—" : `${note(s.note20)} / 20`}`), styles: { fontStyle: "bold" } }]] })
+              { content: pdf(`${t("Note : ")}${s.note20 === null ? "—" : `${note(s.note20)} / 20`}${Number(s.a_corriger) > 0 ? ` (${t("provisoire")})` : ""}`), styles: { fontStyle: "bold" } }]] })
     y = doc.lastAutoTable.finalY + 2
     autoTable(doc, { startY: y, margin: { left: MARGE, right: MARGE, bottom: 14 }, theme: "grid", styles,
       headStyles: { fillColor: ENTETE, textColor: NOIR, fontStyle: "bold" },
@@ -64,8 +73,7 @@ export async function telechargerCopiesPdf(ev) {
         const d = (s.details || []).find((x) => x.id === q.id) || {}
         const r = reponseTexte(q, s.reponses?.[q.id])
         return [String(i + 1), pdf(q.intitule + (q.notion ? `\n(${q.notion})` : "")), pdf(r || t("Sans réponse")), pdf(attenduTexte(q)),
-          { content: pdf(d.correct === true ? `${t("Juste")} ${note(d.obtenu)}/${note(d.max)}` : d.correct === false ? `${t("Faux")} 0/${note(d.max)}` : d.a_corriger ? t("À apprécier") : "—"),
-            styles: { textColor: d.correct === true ? [25, 135, 84] : d.correct === false ? [220, 53, 69] : NOIR, fontStyle: "bold", halign: "center" } }]
+          { content: pdf(resultatPdf(d)), styles: { textColor: COULEURS[etatDetail(d)] || NOIR, fontStyle: "bold", halign: "center" } }]
       }),
       columnStyles: { 0: { cellWidth: 8, halign: "center" }, 1: { cellWidth: 58 }, 2: { cellWidth: 52 }, 3: { cellWidth: 42 }, 4: { cellWidth: "auto" } } })
     doc.setFontSize(7); doc.setTextColor(...GRIS)

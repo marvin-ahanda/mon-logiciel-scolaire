@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { analyserEvaluation, attenduTexte, copiesEleves, estCorrigible, reponseTexte } from "./smarteval.js"
+import { analyserEvaluation, attenduTexte, copiesEleves, estCorrigible, etatDetail, reponseTexte } from "./smarteval.js"
 
 const questions = [
   { id: "q1", type: "choix", intitule: "1/2 + 1/4", options: ["3/4", "2/6"], bonnes: [0], points: 2, notion: "Fractions" },
@@ -45,5 +45,36 @@ describe("SmartEval : analyse des soumissions", () => {
   it("le serveur MCP utilise exactement le même module", () => {
     const racine = join(__dirname, "..", "..")
     expect(readFileSync(join(racine, "supabase/functions/mcp/smarteval.js"), "utf8")).toBe(readFileSync(join(racine, "src/lib/smarteval.js"), "utf8"))
+  })
+})
+
+describe("correction renforcée (0060)", () => {
+  const questions = [
+    { id: "q1", type: "courte", intitule: "IA", notion: "IA", points: 2, acceptees: ["une IA multimodale"] },
+    { id: "q2", type: "courte", intitule: "Verbes", notion: "IA", points: 2, acceptees: ["rédiger", "corriger", "résumer"], mode: "mots", minimum: 2 },
+  ]
+  const soumissions = [
+    { numero: 1, nom: "A", prenom: "a", note20: 15, a_corriger: 0, reponses: { q1: "x", q2: "y" },
+      details: [{ id: "q1", etat: "juste", correct: true, obtenu: 2, max: 2 }, { id: "q2", etat: "partiel", correct: false, obtenu: 1, max: 2 }] },
+    { numero: 2, nom: "B", prenom: "b", note20: 5, a_corriger: 1, reponses: { q1: "x", q2: "y" },
+      details: [{ id: "q1", etat: "a_verifier", correct: null, obtenu: null, max: 2, a_corriger: true, motif: "orthographe" }, { id: "q2", etat: "partiel", correct: false, obtenu: 1, max: 2 }] },
+  ]
+  it("compte les points partiels et ignore les réponses en attente dans la réussite par notion", () => {
+    const a = analyserEvaluation({ questions, soumissions })
+    const e1 = a.eleves.find((e) => e.numero === 1), e2 = a.eleves.find((e) => e.numero === 2)
+    expect(e1.reussite_par_notion.IA).toBe(75)
+    expect(e2.reussite_par_notion.IA).toBe(50)
+    expect(e2.note_provisoire).toBe(true)
+    expect(e1.note_provisoire).toBe(false)
+  })
+  it("états lisibles, y compris pour les anciennes copies", () => {
+    expect(etatDetail({ etat: "a_verifier" })).toBe("a_verifier")
+    expect(etatDetail({ correct: true })).toBe("juste")
+    expect(etatDetail({ correct: false })).toBe("faux")
+    expect(etatDetail({ a_corriger: true })).toBe("a_apprecier")
+    expect(attenduTexte(questions[1])).toBe("2 parmi : rédiger / corriger / résumer")
+    const c = copiesEleves({ questions, soumissions })
+    expect(c[1].reponses[0].resultat).toBe("à vérifier")
+    expect(c[0].reponses[1].points).toBe("1/2")
   })
 })

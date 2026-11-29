@@ -4,8 +4,8 @@ import { Link, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
 import FormulaireEvaluation, { EnteteEvaluation } from "../composants/FormulaireEvaluation.jsx"
 import { ACCEPTES, SUPPORTS_MAX, envoyerSupport, icone, retirerSupports, tailleLisible } from "../lib/supports.js"
-import { analyserEvaluation, attenduTexte, reponseTexte } from "../lib/smarteval.js"
-import { DUREE_MAX, STATUTS, TYPES, UNITES, demandeIA, enteteEtablissement, finDuree, lienEvaluation, nouvelId, nouvelleQuestion } from "../lib/smartevalOutils.js"
+import { ETATS, EN_ATTENTE, analyserEvaluation, attenduTexte, etatDetail, reponseTexte } from "../lib/smarteval.js"
+import { DUREE_MAX, STATUTS, TYPES, UNITES, demandeIA, enteteEtablissement, finDuree, lienEvaluation, nouvelId, nouvelleQuestion, controlerCorrige } from "../lib/smartevalOutils.js"
 import { dateHeure, note, pourcentage } from "../lib/format.js"
 import { CHRONO_DEFAUT, ReglageChrono, SuiviTentatives, controlerChrono, enregistrerChrono } from "../composants/ChronoSmartEval.jsx"
 import { useSession } from "../Session.jsx"
@@ -139,10 +139,7 @@ export function EditeurQuestion({ q, numero, total, onChange, onSupprimer, onDup
         </>}
         {q.type === "courte" && <>
           <input className="form-control form-control-sm se-ligne mb-2" disabled placeholder={t("Texte de réponse courte")} />
-          <label className="small text-muted" htmlFor={`acc-${q.id}`}>{t("Corrigé : réponses acceptées, séparées par « ; » (casse et accents ignorés). Laissez vide pour apprécier vous-même ou par l'IA.")}</label>
-          <input id={`acc-${q.id}`} className="form-control form-control-sm" value={q.acceptees_texte ?? q.acceptees.join(" ; ")} maxLength={2000}
-                 placeholder={t("ex. Yaoundé ; la capitale est Yaoundé")}
-                 onChange={(e) => maj({ acceptees_texte: e.target.value, acceptees: e.target.value.split(";").map((x) => x.trim()).filter(Boolean) })} />
+          <ReglagesCourte q={q} maj={maj} />
         </>}
         {q.type === "paragraphe" && <><textarea className="form-control form-control-sm" rows={2} disabled placeholder={t("Texte de réponse longue")} />
           <div className="small text-muted mt-1">{t("Réponse ouverte : appréciée par vous ou par l'IA lors de l'analyse.")}</div></>}
@@ -194,6 +191,72 @@ export function classesDe(ctx) {
 export const matieresDe = (ctx, classeId) => (ctx.matieres || []).filter((x) => (x.classes || []).some((c) => c.id === classeId))
   .sort((a, b) => ordreClasses(a.libelle, b.libelle))
 
+// ------------------------------------------------------------------------------------------------------
+// Correction des réponses courtes : mode, éléments exigés, tolérance orthographique, essai avant publication
+// ------------------------------------------------------------------------------------------------------
+const MOTIFS = {
+  orthographe: "faute d'orthographe probable",
+  negation: "l'élève a ajouté une négation",
+  liste: "l'élève propose plusieurs réponses",
+  ordre: "les mots sont dans un autre ordre",
+}
+
+/** Explication d'un résultat de correction (essai dans l'éditeur, copie de l'élève). */
+export function explication(d) {
+  const e = etatDetail(d)
+  if (e === "a_verifier") return [t(MOTIFS[d.motif] || "réponse proche de l'attendu"), d.suggestion && t("attendu : « {v0} »", { v0: d.suggestion })].filter(Boolean).join(" — ")
+  if (e === "juste" && d.motif === "tolere") return t("faute d'orthographe tolérée")
+  if (d.minimum && d.trouves !== null && d.trouves !== undefined && !d.ajuste) return t("{v0} élément(s) trouvé(s) sur {v1} exigé(s)", { v0: d.trouves, v1: d.minimum })
+  return ""
+}
+
+export function ReglagesCourte({ q, maj }) {
+  const mode = q.mode || "souple"
+  const [essai, setEssai] = useState(""), [resultat, setResultat] = useState(null), [erreur, setErreur] = useState("")
+  async function essayer() {
+    setErreur(""); setResultat(null)
+    try {
+      setResultat(await rpc("smarteval_essayer", { p_question: { type: "courte", acceptees: q.acceptees, mode, minimum: q.minimum, tolerance: !!q.tolerance },
+                                                   p_reponse: essai }))
+    } catch (x) { setErreur(x.message) }
+  }
+  const verdicts = { juste: ["✓", "text-success", "Juste : le point est accordé."], partiel: ["≈", "text-primary", "Partiel : une partie des points est accordée."],
+                     faux: ["✗", "text-danger", "Faux : aucun point."], a_verifier: ["⚠", "text-warning", "À vérifier : vous déciderez sur la copie de l'élève."] }
+  const v = resultat && verdicts[resultat.etat]
+  return (
+    <div className="se-reglages-courte">
+      <div className="row g-2 align-items-end mb-2">
+        <div className="col-sm-8"><label className="small text-muted" htmlFor={`mode-${q.id}`}>{t("Correction automatique")}</label>
+          <select id={`mode-${q.id}`} className="form-select form-select-sm se-mode" value={mode}
+                  onChange={(e) => { setResultat(null); maj({ mode: e.target.value, minimum: e.target.value === "mots" ? q.minimum || 1 : null }) }}>
+            <option value="souple">{t("Souple (recommandé) : majuscules, accents, articles, pluriel et conjugaison ignorés")}</option>
+            <option value="stricte">{t("Stricte : orthographe exacte exigée (dictée, vocabulaire)")}</option>
+            <option value="mots">{t("Mots-clés : l'élève doit citer plusieurs éléments")}</option>
+          </select></div>
+        {mode === "mots" && <div className="col-sm-4"><label className="small text-muted" htmlFor={`min-${q.id}`}>{t("Éléments exigés")}</label>
+          <input id={`min-${q.id}`} type="number" className="form-control form-control-sm se-minimum" min={1} max={Math.max(1, q.acceptees.length)} value={q.minimum || 1}
+                 onChange={(e) => { setResultat(null); maj({ minimum: Math.max(1, Math.round(Number(e.target.value)) || 1) }) }} /></div>}
+      </div>
+      <label className="small text-muted" htmlFor={`acc-${q.id}`}>{mode === "mots"
+        ? t("Éléments acceptés, séparés par « ; » (ex. rédiger ; corriger ; résumer). Les points sont accordés au prorata des éléments trouvés.")
+        : t("Corrigé : réponses acceptées, séparées par « ; ». Laissez vide pour apprécier vous-même ou par l'IA.")}</label>
+      <input id={`acc-${q.id}`} className="form-control form-control-sm" value={q.acceptees_texte ?? q.acceptees.join(" ; ")} maxLength={4000}
+             placeholder={mode === "mots" ? t("ex. rédiger ; corriger ; résumer ; traduire") : t("ex. Yaoundé ; la capitale est Yaoundé")}
+             onChange={(e) => { setResultat(null); maj({ acceptees_texte: e.target.value, acceptees: e.target.value.split(";").map((x) => x.trim()).filter(Boolean) }) }} />
+      {mode !== "stricte" && <div className="form-check small mt-1">
+        <input className="form-check-input" type="checkbox" id={`tol-${q.id}`} checked={!!q.tolerance} onChange={(e) => { setResultat(null); maj({ tolerance: e.target.checked }) }} />
+        <label className="form-check-label" htmlFor={`tol-${q.id}`}>{t("Accorder le point malgré une faute d'orthographe légère (sinon, la réponse vous est signalée « À vérifier »)")}</label></div>}
+      {q.acceptees.length > 0 && <div className="input-group input-group-sm mt-2 se-essai">
+        <input className="form-control" placeholder={t("Tester une réponse d'élève…")} aria-label={t("Tester une réponse d'élève")} value={essai} maxLength={1000}
+               onChange={(e) => { setEssai(e.target.value); setResultat(null) }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (essai.trim()) essayer() } }} />
+        <button type="button" className="btn btn-outline-secondary" disabled={!essai.trim()} onClick={essayer}>{t("Tester la correction")}</button></div>}
+      {v && <div className={`small mt-1 fw-semibold se-essai-resultat ${v[1]}`} data-etat={resultat.etat}>{v[0]} {t(v[2])}
+        {explication(resultat) && <span className="fw-normal"> ({explication(resultat)})</span>}</div>}
+      {erreur && <div className="small text-danger">{erreur}</div>}
+    </div>
+  )
+}
+
 function controler(f) {
   if (!f.titre.trim()) return t("Donnez un titre à l'évaluation.")
   if (!f.classes.length) return t("Choisissez la classe.")
@@ -204,7 +267,7 @@ function controler(f) {
     if (!q.intitule.trim()) return t("Question {v0} : écrivez l'intitulé.", { v0: k + 1 })
     if (["choix", "cases", "liste"].includes(q.type) && !q.options.some((o) => o.trim())) return t("Question {v0} : ajoutez au moins une option.", { v0: k + 1 })
   }
-  return ""
+  return controlerCorrige(f.questions)
 }
 
 /** Documents supports (corpus, texte, carte…) joints à l'évaluation : les élèves les téléchargent pour répondre. */
@@ -441,7 +504,47 @@ function Barre({ v }) {
   return <div className="se-barre" title={pc(v)}><div style={{ width: `${v ?? 0}%`, background: c }} /></div>
 }
 
-export function CopieEleve({ ev, s }) {
+/** Résultat d'une réponse sur la copie, avec la décision de l'enseignant quand la correction automatique a un doute. */
+function ResultatReponse({ d, onAjuster }) {
+  const e = etatDetail(d), [ouvert, setOuvert] = useState(false), [valeur, setValeur] = useState(""), [occupe, setOccupe] = useState(false), [erreur, setErreur] = useState("")
+  const max = Number(d.max) || 0, attente = EN_ATTENTE.includes(e)
+  const styles = { juste: "text-success fw-bold", partiel: "text-primary fw-bold", faux: "text-danger fw-bold", vide: "text-danger", a_verifier: "text-warning fw-bold",
+                   a_apprecier: "text-warning", sans_corrige: "text-warning", non_note: "" }
+  const symbole = { juste: "✓", faux: "✗", vide: "✗", a_verifier: "⚠" }[e] || ""
+  async function decider(v) {
+    setErreur(""); setOccupe(true)
+    try { await onAjuster(v); setOuvert(false); setValeur("") } catch (x) { setErreur(x.message) } finally { setOccupe(false) }
+  }
+  const points = ["juste", "partiel", "faux", "vide"].includes(e) ? ` ${note(d.obtenu)}/${note(max)}` : ""
+  return (
+    <div className="se-resultat" data-etat={e}>
+      <span className={styles[e]}>{e === "non_note" ? "—" : `${symbole} ${e === "juste" || e === "faux" ? "" : t(ETATS[e])}${points}`.trim()}</span>
+      {explication(d) && <div className="small text-muted text-wrap">{explication(d)}</div>}
+      {d.ajuste && <div className="small text-muted">{t("✎ noté par l'enseignant")}</div>}
+      {onAjuster && e !== "non_note" && <div className="no-print mt-1 se-decision">
+        {(attente || ouvert) ? <>
+          <div className="btn-group btn-group-sm">
+            <button type="button" className="btn btn-outline-success se-accorder" disabled={occupe} title={t("Accorder tous les points")} onClick={() => decider(max)}>✓ {note(max)}</button>
+            <button type="button" className="btn btn-outline-danger se-refuser" disabled={occupe} title={t("Refuser (0 point)")} onClick={() => decider(0)}>✗ 0</button>
+          </div>
+          {max > 0.5 && <div className="input-group input-group-sm mt-1 mx-auto" style={{ maxWidth: 130 }}>
+            <input type="number" className="form-control" min={0} max={max} step="0.25" value={valeur} aria-label={t("Points accordés")} placeholder={`0–${note(max)}`}
+                   onChange={(x) => setValeur(x.target.value)} />
+            <button type="button" className="btn btn-outline-secondary" disabled={occupe || valeur === ""} onClick={() => decider(Number(valeur))}>OK</button></div>}
+          {d.ajuste && <button type="button" className="btn btn-link btn-sm p-0" disabled={occupe} onClick={() => decider(null)}>{t("Revenir à la correction automatique")}</button>}
+          {ouvert && !attente && <button type="button" className="btn btn-link btn-sm p-0 ms-1 text-secondary" onClick={() => setOuvert(false)}>{t("Fermer")}</button>}
+        </> : <button type="button" className="btn btn-link btn-sm p-0 se-modifier-note" onClick={() => setOuvert(true)}>{t("Modifier")}</button>}
+        {erreur && <div className="small text-danger">{erreur}</div>}
+      </div>}
+    </div>
+  )
+}
+
+const attenduAffiche = (q) => (q.type === "courte" && q.mode === "mots" && (q.acceptees || []).length
+  ? t("{v0} parmi : {v1}", { v0: q.minimum || 1, v1: q.acceptees.join(" / ") }) : attenduTexte(q))
+
+export function CopieEleve({ ev, s, onAjuster }) {
+  const attente = Number(s.a_corriger) || 0
   return (
     <section className="copie-a4" data-copie={s.numero}>
       <EnteteEvaluation entete={ev.entete} sequence={ev.sequence} />
@@ -451,7 +554,8 @@ export function CopieEleve({ ev, s }) {
       <table className="table table-sm table-bordered tableau-bulletin mb-2"><tbody>
         <tr><td>{t("Nom et prénom : ")}<strong>{s.nom} {s.prenom}</strong></td><td>{t("Classe : ")}<strong>{s.classe}</strong></td><td>{t("Matricule : ")}{s.matricule || "—"}</td></tr>
         <tr><td>{t("Envoyé le : ")}{dateHeure(s.soumis_le)}</td><td>{t("Copie n° {v0}", { v0: s.numero })}</td>
-          <td>{t("Note : ")}<strong>{s.note20 === null ? "—" : `${note(s.note20)} / 20`}</strong>{s.total ? ` (${note(s.points)}/${note(s.total)} pt)` : ""}</td></tr>
+          <td>{t("Note : ")}<strong>{s.note20 === null ? "—" : `${note(s.note20)} / 20`}</strong>{s.total ? ` (${note(s.points)}/${note(s.total)} pt)` : ""}
+            {attente > 0 && <div className="small text-warning se-provisoire">{t("Note provisoire : {v0} réponse(s) à examiner", { v0: attente })}</div>}</td></tr>
       </tbody></table>
       <table className="table table-sm table-bordered tableau-bulletin se-copie-table">
         <thead><tr><th style={{ width: "4%" }}>N°</th><th>{t("Question")}</th><th>{t("Réponse de l'élève")}</th><th>{t("Réponse attendue")}</th><th className="text-center">{t("Résultat")}</th></tr></thead>
@@ -460,9 +564,8 @@ export function CopieEleve({ ev, s }) {
           const r = reponseTexte(q, s.reponses?.[q.id])
           return (
             <tr key={q.id}><td>{k + 1}</td><td>{q.intitule}{q.notion && <div className="enseignant-bulletin">{q.notion}</div>}</td>
-              <td className={r ? "" : "text-muted fst-italic"}>{r || t("Sans réponse")}</td><td className="small">{attenduTexte(q)}</td>
-              <td className="text-center text-nowrap">{d.correct === true ? <span className="text-success fw-bold">✓ {note(d.obtenu)}/{note(d.max)}</span>
-                : d.correct === false ? <span className="text-danger fw-bold">✗ 0/{note(d.max)}</span> : d.a_corriger ? <span className="text-warning">{t("À apprécier")}</span> : "—"}</td></tr>)
+              <td className={r ? "" : "text-muted fst-italic"}>{r || t("Sans réponse")}</td><td className="small">{attenduAffiche(q)}</td>
+              <td className="text-center" style={{ minWidth: 110 }}><ResultatReponse d={d} onAjuster={onAjuster && ((v) => onAjuster(s, q.id, v))} /></td></tr>)
         })}</tbody>
       </table>
       <div className="small text-muted text-end">{t("SmartEval · NexIA School")}</div>
@@ -495,10 +598,53 @@ export function demandeDynamique(ev) {
           ev.anonyme_ia && t("Les copies sont anonymisées : désigne chaque élève uniquement par son matricule.")].filter(Boolean).join(" ")
 }
 
+/** Corrigé modifiable après réception des copies : bonnes réponses, réponses acceptées, mode et barème ; toutes les copies sont recorrigées. */
+function EditeurCorrige({ ev, independant, onFermer, onEnregistre }) {
+  const [qs, setQs] = useState(() => ev.questions.map((q) => ({ mode: "souple", minimum: null, tolerance: false, ...q, bonnes: q.bonnes || [], acceptees: q.acceptees || [] })))
+  const [erreur, setErreur] = useState(""), [occupe, setOccupe] = useState(false)
+  const majQ = (k, champs) => setQs(qs.map((x, i) => (i === k ? { ...x, ...champs } : x)))
+  async function enregistrer() {
+    const e = controlerCorrige(qs); setErreur(e); if (e) return
+    setOccupe(true)
+    try {
+      const r = await rpc(independant ? "se_corrige_modifier" : "smarteval_corrige_modifier", { p_id: ev.id, p_corrige: qs.map((q) => ({
+        id: q.id, points: q.type === "echelle" ? 0 : Number(q.points) || 0, bonnes: q.bonnes, acceptees: q.acceptees.filter(Boolean),
+        mode: q.mode || "souple", minimum: q.mode === "mots" ? Number(q.minimum) || 1 : null, tolerance: !!q.tolerance })) })
+      onEnregistre(r.copies)
+    } catch (x) { setErreur(x.message) } finally { setOccupe(false) }
+  }
+  return (
+    <div className="card mb-3 border-primary se-editeur-corrige no-print"><div className="card-body">
+      <h2 className="h6">{t("Modifier le corrigé")}</h2>
+      <p className="small text-muted mb-2">{t("Les questions et leurs options ne changent pas. Toutes les copies déjà reçues sont recorrigées ; les notes que vous avez données vous-même sont conservées.")}</p>
+      <Alerte onFermer={() => setErreur("")}>{erreur}</Alerte>
+      {qs.map((q, k) => (
+        <div className="border rounded p-2 mb-2" key={q.id} data-corrige={q.id}>
+          <div className="d-flex justify-content-between gap-2 mb-1"><div className="fw-semibold small">{k + 1}. {q.intitule}</div>
+            {q.type !== "echelle" && <div className="input-group input-group-sm" style={{ maxWidth: 120 }}>
+              <input type="number" className="form-control" min={0} max={100} step="0.5" value={q.points} aria-label={t("Points")}
+                     onChange={(e) => majQ(k, { points: e.target.value === "" ? 0 : Math.max(0, Math.min(100, Number(e.target.value))) })} />
+              <span className="input-group-text">{t("pt(s)")}</span></div>}</div>
+          {["choix", "cases", "liste"].includes(q.type) && q.options.map((o, i) => (
+            <div className="d-flex align-items-center gap-2 mb-1" key={i}>
+              <button type="button" className={`btn btn-sm ${q.bonnes.includes(i) ? "btn-success" : "btn-outline-success"} se-bonne`} aria-pressed={q.bonnes.includes(i)} title={t("Bonne réponse")}
+                      onClick={() => majQ(k, { bonnes: q.type === "cases" ? (q.bonnes.includes(i) ? q.bonnes.filter((x) => x !== i) : [...q.bonnes, i].sort((a, b) => a - b)) : (q.bonnes.includes(i) ? [] : [i]) })}>✓</button>
+              <span className="small">{o}</span></div>))}
+          {q.type === "courte" && <ReglagesCourte q={q} maj={(champs) => majQ(k, champs)} />}
+          {q.type === "paragraphe" && <div className="small text-muted">{t("Réponse ouverte : appréciée par vous sur chaque copie.")}</div>}
+          {q.type === "echelle" && <div className="small text-muted">{t("Échelle d'opinion : non notée.")}</div>}
+        </div>))}
+      <div className="d-flex gap-2"><button className="btn btn-primary" disabled={occupe} onClick={enregistrer}>{occupe ? t("Recorrection…") : t("Enregistrer et recorriger les copies")}</button>
+        <button className="btn btn-outline-secondary" disabled={occupe} onClick={onFermer}>{t("Annuler")}</button></div>
+    </div></div>
+  )
+}
+
 export function ResultatsEvaluation({ independant = false, base = "/smarteval" }) {
   const { id } = useParams()
   const [ev, erreur, recharger] = useDonnees(() => rpc(independant ? "se_detail" : "smarteval_detail", { p_id: id }), [id])
   const [classe, setClasse] = useState(""), [occupe, setOccupe] = useState(""), [erreurExport, setErreurExport] = useState("")
+  const [corrige, setCorrige] = useState(false), [info, setInfo] = useState("")
   useEffect(() => { if (ev) rpc(independant ? "se_marquer_vu" : "smarteval_marquer_vu").then(signaler).catch(() => {}) }, [ev, independant])
   useEffect(() => { const f = () => recharger(); window.addEventListener("smarteval:recharger", f); return () => window.removeEventListener("smarteval:recharger", f) }, [recharger])
   const filtree = useMemo(() => (ev ? { ...ev, soumissions: ev.soumissions.filter((s) => !classe || (s.classe_id ?? s.classe) === classe) } : null), [ev, classe])
@@ -519,6 +665,11 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
     } catch (x) { setErreurExport(x.message) } finally { setOccupe("") }
   }
   const s = a.synthese
+  const ajuster = async (copie, question, valeur) => {
+    await rpc(independant ? "se_ajuster" : "smarteval_ajuster", { p_soumission: copie.id, p_question: question, p_obtenu: valeur })
+    await recharger()
+  }
+  const sansCorrige = ev.questions.filter((q) => ["choix", "cases", "liste"].includes(q.type) && Number(q.points) > 0 && !(q.bonnes || []).length).length
   const tuile = (lib, v, cls = "") => <div className="col-6 col-md-3"><div className={`card h-100 ${cls}`}><div className="card-body py-2"><div className="small text-muted">{lib}</div><div className="fs-4 fw-semibold">{v}</div></div></div></div>
   return (
     <>
@@ -530,10 +681,20 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
           <div className="small"><span className="fw-semibold">{t("Compétence visée : ")}</span>{ev.competence}</div></div>
         <div className="d-flex flex-wrap gap-2">
           {ev.jeton && <Copier texte={lienEvaluation(ev.jeton)} libelle={t("Copier le lien")} className="btn btn-sm btn-outline-primary" />}
+          <button className="btn btn-sm btn-outline-primary se-ouvrir-corrige" onClick={() => { setInfo(""); setCorrige(!corrige) }}>{t("Modifier le corrigé")}</button>
           <button className="btn btn-sm btn-outline-secondary" onClick={recharger}>{t("Actualiser")}</button>
         </div>
       </div>
       <Alerte onFermer={() => setErreurExport("")}>{erreurExport}</Alerte>
+      {info && <div className="alert alert-success py-2 small no-print se-info-corrige">{info}</div>}
+      {corrige && <EditeurCorrige ev={ev} independant={independant} onFermer={() => setCorrige(false)}
+                                  onEnregistre={(n) => { setCorrige(false); setInfo(t("Corrigé enregistré : {v0} copie(s) recorrigée(s).", { v0: n })); recharger() }} />}
+      {(sansCorrige > 0 || s.reponses_a_apprecier > 0) && !corrige && <div className="alert alert-warning small no-print se-attente">
+        {sansCorrige > 0 && <div className="mb-1"><strong>{t("{v0} question(s) notée(s) sans bonne réponse indiquée.", { v0: sansCorrige })}</strong>{" "}
+          {t("Indiquez le corrigé : toutes les copies seront recorrigées et chaque élève recevra ses points.")}{" "}
+          <button className="btn btn-sm btn-warning py-0" onClick={() => setCorrige(true)}>{t("Modifier le corrigé")}</button></div>}
+        {s.reponses_a_apprecier > 0 && <div>{t("{v0} réponse(s) attendent votre décision (à vérifier ou à apprécier) : les notes concernées sont provisoires. Décidez directement sur les copies ci-dessous (✓ accorder, ✗ refuser, ou nombre de points).", { v0: s.reponses_a_apprecier })}</div>}
+      </div>}
       {ev.classes.length > 1 && <div className="mb-3 no-print" style={{ maxWidth: 260 }}><select className="form-select form-select-sm" aria-label={t("Classe")} value={classe} onChange={(e) => setClasse(e.target.value)}>
         <option value="">{t("Toutes les classes")}</option>{ev.classes.map((c) => <option key={c.id} value={c.id}>{c.libelle}</option>)}</select></div>}
 
@@ -542,7 +703,7 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
           {tuile(t("Soumissions"), s.soumissions)}
           {tuile(t("Taux de réussite (≥ 10/20)"), pc(s.taux_reussite), s.taux_reussite === null ? "" : s.taux_reussite >= 50 ? "border-success" : "border-danger")}
           {tuile(t("Moyenne"), s.moyenne === null ? "—" : `${note(s.moyenne)}/20`)}
-          {tuile(t("Réponses à apprécier"), s.reponses_a_apprecier)}
+          {tuile(t("Réponses à examiner"), s.reponses_a_apprecier, s.reponses_a_apprecier ? "border-warning" : "")}
         </div>
 
         <div className="card mb-3 se-analyse-ia border-primary"><div className="card-body">
@@ -575,7 +736,8 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
           <div className="table-responsive"><table className="table table-sm align-middle mb-0 se-eleves">
             <thead className="table-light"><tr><th>{t("Élève")}</th><th>{t("Classe")}</th><th className="text-end">{t("Note /20")}</th><th>{t("Notions à revoir")}</th><th>{t("Notions maîtrisées")}</th></tr></thead>
             <tbody>{a.eleves.map((e) => <tr key={e.numero}><td>{e.eleve}{!e.matricule && <span className="badge text-bg-light ms-1" title={t("Nom non retrouvé dans la liste de la classe")}>?</span>}</td><td>{e.classe}</td>
-              <td className={`text-end fw-semibold ${e.reussi === false ? "text-danger" : ""}`}>{e.note20 === null ? "—" : note(e.note20)}</td>
+              <td className={`text-end fw-semibold ${e.reussi === false ? "text-danger" : ""}`}>{e.note20 === null ? "—" : note(e.note20)}
+                {e.note_provisoire && <span className="text-warning ms-1" title={t("Note provisoire : des réponses attendent votre décision")}>*</span>}</td>
               <td className="small text-danger">{e.notions_a_revoir.map((n) => t(n)).join(", ") || "—"}</td><td className="small text-success">{e.notions_maitrisees.map((n) => t(n)).join(", ") || "—"}</td></tr>)}</tbody>
           </table></div></div>}
 
@@ -589,7 +751,7 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
         </div>
         {!s.soumissions && <p className="text-muted">{ev.statut === "ouverte" ? t("Aucune soumission pour le moment : partagez le lien avec vos élèves.") : t("Aucune soumission.")}</p>}
       </div>
-      <div className="zone-impression se-copies">{filtree.soumissions.map((x) => <CopieEleve key={x.id} ev={ev} s={x} />)}</div>
+      <div className="zone-impression se-copies">{filtree.soumissions.map((x) => <CopieEleve key={x.id} ev={ev} s={x} onAjuster={ajuster} />)}</div>
     </>
   )
 }

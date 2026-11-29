@@ -23,9 +23,27 @@ export function reponseTexte(q, v) {
 /** Réponse attendue, lisible. */
 export function attenduTexte(q) {
   if (["choix", "cases", "liste"].includes(q.type)) return (q.bonnes || []).map((i) => q.options?.[i]).filter(Boolean).join(" ; ")
+  if (q.type === "courte" && q.mode === "mots" && (q.acceptees || []).length)
+    return `${q.minimum || 1} parmi : ${(q.acceptees || []).join(" / ")}`
   if (q.type === "courte") return (q.acceptees || []).join(" / ")
   return ""
 }
+
+/**
+ * État d'une réponse corrigée : juste, partiel, faux, vide (sans réponse), a_verifier (doute signalé à l'enseignant),
+ * a_apprecier (réponse ouverte), sans_corrige (question notée sans bonne réponse indiquée), non_note.
+ */
+export function etatDetail(d = {}) {
+  if (d.etat) return d.etat
+  if (d.correct === true) return "juste"
+  if (d.correct === false) return "faux"
+  return d.a_corriger ? "a_apprecier" : "non_note"
+}
+export const ETATS = {
+  juste: "Juste", partiel: "Partiel", faux: "Faux", vide: "Sans réponse", a_verifier: "À vérifier",
+  a_apprecier: "À apprécier", sans_corrige: "Sans corrigé", non_note: "Non noté",
+}
+export const EN_ATTENTE = ["a_verifier", "a_apprecier", "sans_corrige"]
 
 /**
  * Analyse complète d'une évaluation : evaluation = { questions, soumissions: [{ nom, prenom, classe, matricule, note20, reponses, details }] }
@@ -69,21 +87,29 @@ export function analyserEvaluation(evaluation) {
   const notions = [...new Set(questions.filter(estCorrigible).map((q) => q.notion || SANS_NOTION))]
   const tauxEleve = (s, notion) => {
     const qs = questions.filter((q) => estCorrigible(q) && (q.notion || SANS_NOTION) === notion)
-    const max = qs.reduce((a, q) => a + Number(q.points), 0), obt = qs.reduce((a, q) => a + (detail(s, q).correct ? Number(q.points) : 0), 0)
+    let max = 0, obt = 0
+    for (const q of qs) {                                   // réponses en attente de l'enseignant : pas encore comptées
+      const d = detail(s, q)
+      if (EN_ATTENTE.includes(etatDetail(d))) continue
+      max += Number(q.points)
+      obt += d.obtenu !== undefined && d.obtenu !== null ? Number(d.obtenu) : d.correct ? Number(q.points) : 0
+    }
     return max ? pourcent(obt, max) : null
   }
   const nomEleve = (s) => `${s.nom} ${s.prenom}`.trim()
   const parNotion = notions.map((notion) => {
     const taux = soumissions.map((s) => ({ s, t: tauxEleve(s, notion) }))
-    const moyenne = taux.length ? arrondi(taux.reduce((a, x) => a + x.t, 0) / taux.length, 1) : null
+    const comptes = taux.filter((x) => x.t !== null)
+    const moyenne = comptes.length ? arrondi(comptes.reduce((a, x) => a + x.t, 0) / comptes.length, 1) : null
     return { notion, questions: questions.filter((q) => estCorrigible(q) && (q.notion || SANS_NOTION) === notion).length, taux_reussite: moyenne,
-      eleves_en_difficulte: taux.filter((x) => x.t < SEUIL_NOTION).map((x) => nomEleve(x.s)),
+      eleves_en_difficulte: comptes.filter((x) => x.t < SEUIL_NOTION).map((x) => nomEleve(x.s)),
       eleves_a_l_aise: taux.filter((x) => x.t === 100).map((x) => nomEleve(x.s)) }
   }).sort((a, b) => (a.taux_reussite ?? 101) - (b.taux_reussite ?? 101))
 
   const eleves = soumissions.map((s) => {
     const parN = Object.fromEntries(notions.map((n) => [n, tauxEleve(s, n)]))
     return { numero: s.numero, eleve: nomEleve(s), classe: s.classe, matricule: s.matricule || null, note20: s.note20 === null || s.note20 === undefined ? null : Number(s.note20),
+      note_provisoire: (Number(s.a_corriger) || 0) > 0,
       reussi: s.note20 === null || s.note20 === undefined ? null : Number(s.note20) >= SEUIL_REUSSITE, soumis_le: s.soumis_le,
       reussite_par_notion: parN, notions_a_revoir: notions.filter((n) => parN[n] !== null && parN[n] < SEUIL_NOTION),
       notions_maitrisees: notions.filter((n) => parN[n] === 100), reponses_a_apprecier: Number(s.a_corriger) || 0 }
@@ -97,11 +123,12 @@ export function copiesEleves(evaluation) {
   const questions = evaluation.questions || []
   return (evaluation.soumissions || []).map((s) => ({
     numero: s.numero, eleve: `${s.nom} ${s.prenom}`.trim(), classe: s.classe, matricule: s.matricule || null, note20: s.note20, soumis_le: s.soumis_le,
+    note_provisoire: (Number(s.a_corriger) || 0) > 0,
     reponses: questions.map((q, k) => {
       const d = (s.details || []).find((x) => x.id === q.id) || {}
       return { question: k + 1, notion: q.notion || "", intitule: q.intitule, reponse: reponseTexte(q, s.reponses?.[q.id]),
-        attendu: attenduTexte(q), resultat: d.correct === true ? "juste" : d.correct === false ? "faux" : d.a_corriger ? "à apprécier" : "non noté",
-        points: d.max ? `${d.obtenu}/${d.max}` : null }
+        attendu: attenduTexte(q), resultat: ETATS[etatDetail(d)].toLowerCase(),
+        points: d.max ? `${d.obtenu ?? "?"}/${d.max}` : null, ...(d.suggestion ? { proche_de: d.suggestion } : {}), ...(d.ajuste ? { note_par_l_enseignant: true } : {}) }
     }),
   }))
 }
