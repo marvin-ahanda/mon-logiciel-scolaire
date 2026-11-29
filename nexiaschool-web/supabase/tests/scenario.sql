@@ -16,8 +16,13 @@ insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111
 set role authenticated;
 select set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', false),
        set_config('request.jwt.claims', '{"app_metadata": {"provider": "email"}}', false) \g /dev/null
-do $$ begin perform public.creer_etablissement_google('Faux', '', '', '', '', '', 'X', ''); raise exception 'création sans Google';
-exception when insufficient_privilege then raise notice 'ok : création réservée aux comptes Google'; end $$;
+-- 0058 : un compte créé par adresse e-mail et mot de passe (sans confirmation) peut créer l'espace d'un établissement (essai annulé)
+do $$ begin perform public.creer_etablissement_google('Collège Essai E-mail', '', '', '', '', '', 'X', ''); raise exception 'ANNULER';
+exception when others then if sqlerrm <> 'ANNULER' then raise exception 'ÉCHEC : création par compte e-mail refusée : %', sqlerrm; end if;
+  raise notice 'ok : création de l''établissement avec un compte e-mail (sans Google ni confirmation)'; end $$;
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+do $$ begin perform public.creer_etablissement_google('Faux', '', '', '', '', '', 'X', ''); raise exception 'ÉCHEC : création sans connexion';
+exception when insufficient_privilege then raise notice 'ok : création refusée sans connexion'; end $$;
 select set_config('request.jwt.claims', '{"app_metadata": {"provider": "google"}}', false) \g /dev/null
 select set_config('request.jwt.claim.sub', :'admin_a', false) \g /dev/null
 select public.creer_etablissement_google('Collège Saint-Joseph', 'Yaoundé', 'BP 12', '+237 600', 'Travail', 'M. le Principal', 'Mballa', 'Paul')->>'code_etablissement' as code_a \gset

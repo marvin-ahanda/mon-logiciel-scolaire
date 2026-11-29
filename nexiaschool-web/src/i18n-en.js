@@ -5387,3 +5387,30 @@ Object.assign(EN, {
   "Cet établissement ne relève pas (ou pas encore de façon vérifiée) du département choisi.": "This school does not belong (or not yet in a verified way) to the chosen division.",
   "Un accès exceptionnel est déjà actif sur ce périmètre : révoquez-le ou attendez son expiration.": "Exceptional access is already active for this scope: revoke it or wait until it expires.",
 })
+
+// Création des comptes sans confirmation par e-mail (enseignants SmartEval, établissements, délégations)
+Object.assign(EN, {
+  "Compte en cours d'activation": "Account being activated",
+  "Votre compte {v0} est enregistré mais pas encore activé. Réessayez de vous connecter dans un instant ; si le problème persiste, contactez NexIA School.": "Your account {v0} is registered but not activated yet. Try signing in again in a moment; if the problem persists, contact NexIA School.",
+  "N'importe quel fournisseur (Gmail, Yahoo, Outlook…). Votre compte est créé aussitôt, sans lien à confirmer.": "Any provider (Gmail, Yahoo, Outlook…). Your account is created right away, with no link to confirm.",
+  "Adresse e-mail non encore activée : réessayez dans un instant ou contactez NexIA School.": "Email address not activated yet: try again in a moment or contact NexIA School.",
+  "Adresse e-mail ou mot de passe incorrect.": "Incorrect email address or password.",
+  "Connecté : ": "Signed in: ",
+  "Connecté :": "Signed in:",
+  "Créez votre compte : avec Google, ou avec votre adresse e-mail et un mot de passe (aucun lien à confirmer).": "Create your account: with Google, or with your email address and a password (no link to confirm).",
+  "Vous, fondateur, vous connectez avec votre compte (Google, ou adresse e-mail et mot de passe).": "You, the founder, sign in with your account (Google, or email address and password).",
+  "Votre compte est bien connecté (": "Your account is signed in (",
+  "Se connecter avec une adresse e-mail": "Sign in with an email address",
+  "Ce compte n'est rattaché à aucun établissement.": "This account is not linked to any school.",
+  "Ce compte gère déjà un établissement.": "This account already manages a school.",
+  "Ce compte est celui d'un espace SmartEval : créez l'espace de l'établissement avec une autre adresse e-mail.": "This account belongs to a SmartEval space: create the school's space with another email address.",
+  "Ce compte est celui d'une délégation : créez l'espace de l'établissement avec une autre adresse e-mail.": "This account belongs to an education office: create the school's space with another email address.",
+  "Une adresse e-mail réelle est nécessaire pour créer l'espace d'un établissement.": "A real email address is required to create a school's space.",
+  "Aucun compte avec cette adresse : la personne doit d'abord créer son compte.": "No account with this address: the person must first create their account.",
+  "Compte du nouveau titulaire introuvable.": "The new holder's account cannot be found.",
+  "Connectez-vous d'abord (Google, ou adresse e-mail et mot de passe).": "Sign in first (Google, or email address and password).",
+  "Un compte existe déjà avec cette adresse e-mail : connectez-vous.": "An account already exists with this email address: please sign in.",
+  "Mot de passe trop court : 8 caractères au moins.": "Password too short: at least 8 characters.",
+  "Trop de tentatives : patientez une minute puis réessayez.": "Too many attempts: wait a minute and try again.",
+  "Adresse e-mail invalide.": "Invalid email address.",
+})

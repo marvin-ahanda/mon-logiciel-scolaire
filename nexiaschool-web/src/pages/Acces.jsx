@@ -7,7 +7,7 @@ import { envoyerLogo } from "../lib/logo.js"
 import { ChoixLogo } from "../composants/Logo.jsx"
 import { CHAMPS_ENTETE, ChampsEntete, valeursEntete } from "../composants/EnteteOfficiel.jsx"
 import { consommerRetour } from "../lib/retour.js"
-import { connexionGoogle, rpc, supabase } from "../supabase.js"
+import { connexionEmail, connexionGoogle, creerCompteEmail, rpc, supabase } from "../supabase.js"
 import { useSession } from "../Session.jsx"
 import { ChoixLangue, t, traduireErreur } from "../i18n.jsx"
 import { ChoixLocalisation } from "./institution/Composants.jsx"
@@ -35,7 +35,16 @@ export function Carte({ titre, children }) {
 // --- Étape 1 : nom et code de l'établissement ---------------------------------------------------------------
 export function Etablissement() {
   const naviguer = useNavigate()
+  const { session, profil, sansCompte, enseignant, institution } = useSession()
   const appareil = lireAppareil()
+  // fondateur connecté par adresse e-mail : ouverture directe de son espace (ou de la page d'accueil des nouveaux comptes)
+  useEffect(() => {
+    if (!session) return
+    if (profil) naviguer(consommerRetour() || "/", { replace: true })
+    else if (enseignant?.compte) naviguer("/enseignant", { replace: true })
+    else if (institution) naviguer("/institution", { replace: true })
+    else if (sansCompte) naviguer("/bienvenue", { replace: true })
+  }, [session, profil, sansCompte, enseignant, institution, naviguer])
   const [nom, setNom] = useState(""), [code, setCode] = useState("")
   const [erreur, setErreur] = useState(""), [envoi, setEnvoi] = useState(false)
 
@@ -76,6 +85,8 @@ export function Etablissement() {
       <hr />
       <p className="small text-muted mb-2">{t("Fondateur de l'établissement ?")}</p>
       <BoutonGoogle chemin="/" texte={t("Se connecter avec Google")} />
+      <details className="mt-2"><summary className="small">{t("Se connecter avec une adresse e-mail")}</summary>
+        <div className="mt-2"><FormulaireEmail mode="connexion" idPrefixe="fond" /></div></details>
       <p className="small mt-3 mb-0">{t("Nouvel établissement ? ")}<Link to="/inscription">{t("Créer l'espace de mon établissement")}</Link></p>
       <hr />
       <p className="small text-muted mb-2">{t("Vous n'êtes pas dans un établissement ?")}</p>
@@ -102,7 +113,41 @@ export function BoutonGoogle({ chemin, texte = t("Continuer avec Google") }) {
   )
 }
 
-// --- Création de l'espace d'un établissement (fondateur connecté avec Google) --------------------------------
+// --- Compte par adresse e-mail et mot de passe (fondateur) : création sans lien de confirmation, ou connexion ---------
+export function FormulaireEmail({ mode, idPrefixe = "fe" }) {
+  const inscription = mode === "inscription"
+  const [email, setEmail] = useState(""), [mdp, setMdp] = useState(""), [mdp2, setMdp2] = useState(""), [accepte, setAccepte] = useState(false)
+  const [erreur, setErreur] = useState(""), [envoi, setEnvoi] = useState(false)
+  async function valider(e) {
+    e.preventDefault(); setErreur("")
+    if (inscription && mdp !== mdp2) return setErreur(t("Les deux mots de passe ne correspondent pas."))
+    if (inscription && !accepte) return setErreur(t("Acceptez les conditions d'utilisation pour continuer."))
+    setEnvoi(true)
+    try {
+      if (!inscription) return await connexionEmail(email, mdp)
+      const r = await creerCompteEmail(email, mdp)
+      if (r.aConfirmer) setErreur(t("Votre compte {v0} est enregistré mais pas encore activé. Réessayez de vous connecter dans un instant ; si le problème persiste, contactez NexIA School.", { v0: email }))
+    } catch (x) { setErreur(t(x.message)) } finally { setEnvoi(false) }
+  }
+  return (
+    <form onSubmit={valider} className="text-start">
+      <Alerte>{erreur}</Alerte>
+      <div className="mb-2"><label className="form-label small mb-1" htmlFor={`${idPrefixe}-email`}>{t("Adresse e-mail")}</label>
+        <input className="form-control" id={`${idPrefixe}-email`} type="email" required maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+      <div className="mb-2"><label className="form-label small mb-1" htmlFor={`${idPrefixe}-mdp`}>{inscription ? t("Mot de passe (8 caractères au moins)") : t("Mot de passe")}</label>
+        <input className="form-control" id={`${idPrefixe}-mdp`} type="password" required minLength={inscription ? 8 : undefined} maxLength={72} autoComplete={inscription ? "new-password" : "current-password"} value={mdp} onChange={(e) => setMdp(e.target.value)} /></div>
+      {inscription && <>
+        <div className="mb-2"><label className="form-label small mb-1" htmlFor={`${idPrefixe}-mdp2`}>{t("Confirmez le mot de passe")}</label>
+          <input className="form-control" id={`${idPrefixe}-mdp2`} type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={mdp2} onChange={(e) => setMdp2(e.target.value)} /></div>
+        <div className="form-check mb-2"><input className="form-check-input" type="checkbox" id={`${idPrefixe}-cgu`} checked={accepte} onChange={(e) => setAccepte(e.target.checked)} />
+          <label className="form-check-label small" htmlFor={`${idPrefixe}-cgu`}>{t("J'accepte les")} <Link to="/conditions" target="_blank">{t("conditions d'utilisation")}</Link> {t("et la")} <Link to="/confidentialite" target="_blank">{t("politique de confidentialité")}</Link>.</label></div>
+      </>}
+      <button className="btn btn-primary w-100" disabled={envoi}>{envoi ? (inscription ? t("Création…") : t("Connexion…")) : (inscription ? t("Créer mon compte") : t("Se connecter"))}</button>
+    </form>
+  )
+}
+
+// --- Création de l'espace d'un établissement (fondateur connecté avec Google ou par adresse e-mail) ------------
 export function Inscription() {
   const naviguer = useNavigate()
   const { pret, session, profil, sansEtablissement, recharger, erreur: erreurSession } = useSession()
@@ -163,14 +208,14 @@ export function Inscription() {
                  consignes={[t(
                    "Le personnel saisit le nom de l'établissement et ce code sur NexIA School,"
                  ), t("puis choisit son nom dans la liste et saisit son code personnel."),
-                             t("Vous, fondateur, vous connectez simplement avec Google.")]} />
+                             t("Vous, fondateur, vous connectez avec votre compte (Google, ou adresse e-mail et mot de passe).")]} />
       <button className="btn btn-success no-print" onClick={terminer}>{t("Accéder à mon espace")}</button>
     </div>
   );
 
   if (session && erreurSession) return (
     <Carte titre={t("Créer l'espace de mon établissement")}>
-      <Alerte>{t("Votre compte Google est bien connecté (")}{session.user.email}{t("), mais votre profil n'a pas pu être chargé : ")}{erreurSession}</Alerte>
+      <Alerte>{t("Votre compte est bien connecté (")}{session.user.email}{t("), mais votre profil n'a pas pu être chargé : ")}{erreurSession}</Alerte>
       <div className="d-flex gap-2"><button className="btn btn-primary" onClick={recharger}>{t("Réessayer")}</button>
         <button className="btn btn-outline-secondary" onClick={() => supabase.auth.signOut()}>{t("Changer de compte")}</button></div>
     </Carte>
@@ -179,13 +224,14 @@ export function Inscription() {
   if (!session || !sansEtablissement) return (
     <Carte titre={t("Créer l'espace de mon établissement")}>
       <ol className="small text-muted ps-3">
-        <li>{t(
-          "Connectez-vous avec votre compte Google (aucun code à recevoir par e-mail)."
-        )}</li>
+        <li>{t("Créez votre compte : avec Google, ou avec votre adresse e-mail et un mot de passe (aucun lien à confirmer).")}</li>
         <li>{t("Renseignez le nom et les informations de votre établissement.")}</li>
         <li>{t("Notez le code de l'établissement, à remettre au personnel.")}</li>
       </ol>
       <BoutonGoogle chemin="/inscription" />
+      <div className="text-center small text-muted my-3">{t("ou avec une adresse e-mail")}</div>
+      <FormulaireEmail mode="inscription" idPrefixe="ins" />
+      <p className="small mt-3 mb-0">{t("Déjà un compte ?")} <Link to="/etablissement">{t("Se connecter")}</Link></p>
       <p className="small text-muted mt-3 mb-0"><Link to="/etablissement">{t("Retour")}</Link></p>
     </Carte>
   );
@@ -193,7 +239,7 @@ export function Inscription() {
   return (
     <div className="row justify-content-center mt-4 mx-0"><div className="col-lg-8 col-xl-6"><div className="card shadow-sm"><div className="card-body p-4">
           <h1 className="h4 text-primary mb-1">{t("Créer l'espace de mon établissement")}</h1>
-          <p className="text-muted small mb-3">{t("Connecté avec Google : ")}{session.user.email}.{" "}
+          <p className="text-muted small mb-3">{session.user.app_metadata?.provider === "google" ? t("Connecté avec Google : ") : t("Connecté : ")}{session.user.email}.{" "}
             <button className="btn btn-link btn-sm p-0 align-baseline" onClick={() => supabase.auth.signOut()}>{t("Changer de compte")}</button></p>
           <Alerte>{erreur}</Alerte>
           <form onSubmit={valider}>

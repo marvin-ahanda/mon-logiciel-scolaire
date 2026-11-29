@@ -28,6 +28,10 @@ export function messageErreur(e) {
   if (/duplicate key|23505/.test(m + (e.code || ""))) return t("Cette valeur existe déjà.");
   if (/foreign key|23503/.test(m + (e.code || ""))) return t("Élément encore utilisé ailleurs : suppression ou liaison impossible.");
   if (/Failed to fetch|NetworkError/i.test(m)) return t("Connexion au serveur impossible. Vérifiez votre accès à Internet.");
+  if (/already registered|already exists|user_already_exists/i.test(m + (e.code || ""))) return t("Un compte existe déjà avec cette adresse e-mail : connectez-vous.");
+  if (/password should be|weak_password|at least \d+ characters/i.test(m + (e.code || ""))) return t("Mot de passe trop court : 8 caractères au moins.");
+  if (/rate limit|too many requests|over_email_send_rate_limit|429/i.test(m + (e.code || e.status || ""))) return t("Trop de tentatives : patientez une minute puis réessayez.");
+  if (/invalid email|email address .* is invalid|validation_failed/i.test(m + (e.code || ""))) return t("Adresse e-mail invalide.");
   return traduireErreur(m)
 }
 
@@ -59,4 +63,26 @@ export async function connexionGoogle(chemin = "/") {
     options: { redirectTo: `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}${chemin}`, queryParams: { prompt: "select_account" } },
   })
   if (error) throw new Error(messageErreur(error))
+}
+
+/**
+ * Création d'un compte par adresse e-mail et mot de passe, sans lien de confirmation : le compte est ouvert aussitôt.
+ * Renvoie { ouvert: true } quand la session est ouverte ; { aConfirmer: true } seulement si le projet Supabase exige
+ * encore la confirmation des adresses (option « Confirm email » à désactiver dans Authentication → Providers → Email).
+ */
+export async function creerCompteEmail(email, motDePasse) {
+  const adresse = email.trim()
+  const { data, error } = await supabase.auth.signUp({ email: adresse, password: motDePasse })
+  if (error) throw new Error(messageErreur(error))
+  if (data?.session) return { ouvert: true }
+  const r = await supabase.auth.signInWithPassword({ email: adresse, password: motDePasse })
+  if (!r.error && r.data?.session) return { ouvert: true }
+  return { aConfirmer: true }
+}
+
+/** Connexion par adresse e-mail et mot de passe (fondateurs d'établissement, enseignants SmartEval, délégations). */
+export async function connexionEmail(email, motDePasse) {
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: motDePasse })
+  if (error) throw new Error(/confirm/i.test(error.message) ? "Adresse e-mail non encore activée : réessayez dans un instant ou contactez NexIA School."
+                                                             : "Adresse e-mail ou mot de passe incorrect.")
 }

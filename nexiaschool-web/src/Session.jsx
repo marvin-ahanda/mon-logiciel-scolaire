@@ -90,9 +90,10 @@ export function SessionProvider({ children }) {
         const institution = await lireInstitution()
         if (institution) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, institution, proprietaire })
         const email = session.user.email || ""
-        const verifiee = google || (!!session.user.email_confirmed_at && !!email && !email.endsWith(".invalid"))
-        // adresse vérifiée sans espace : création de l'espace de l'établissement (Google) ou du compte SmartEval
-        if (verifiee) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, sansEtablissement: google, sansCompte: true, proprietaire })
+        // compte personnel (Google, ou adresse e-mail et mot de passe, sans confirmation par e-mail) encore sans espace :
+        // création de l'espace d'un établissement, du compte SmartEval ou demande de compte de délégation
+        const compteReel = google || (!!email && !email.endsWith(".invalid"))
+        if (compteReel) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, sansEtablissement: true, sansCompte: true, proprietaire })
       }
       if (!profil || !profil.actif) {
         await supabase.auth.signOut()

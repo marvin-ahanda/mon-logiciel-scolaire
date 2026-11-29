@@ -34,8 +34,10 @@ select pg_temp.verifier((select count(*) from public.comptes_enseignants where i
   'inscription : Gmail, Yahoo, Outlook et adresse professionnelle acceptées, sans établissement ni fiche de personnel');
 set role authenticated;
 select set_config('request.jwt.claim.sub', :'ens5', false) \g /dev/null
-do $$ begin perform public.enseignant_inscription('Non', 'Confirmé'); raise exception 'ÉCHEC : adresse non vérifiée';
-exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : inscription : adresse non vérifiée refusée'; end $$;
+-- plus de lien de confirmation : une adresse e-mail non confirmée ouvre son compte SmartEval aussitôt (0058)
+do $$ begin perform public.enseignant_inscription('Non', 'Confirmé'); raise exception 'ANNULER';
+exception when others then if sqlerrm <> 'ANNULER' then raise exception 'ÉCHEC : inscription sans confirmation refusée : %', sqlerrm; end if;
+  raise notice 'ok : inscription : compte SmartEval créé sans confirmation de l''adresse e-mail'; end $$;
 select set_config('request.jwt.claim.sub', :'admin_a', false) \g /dev/null
 do $$ begin perform public.enseignant_inscription('Admin', 'Établissement'); raise exception 'ÉCHEC : compte d''établissement';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : inscription : un compte d''établissement n''est pas converti'; end $$;

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Alerte, Chargement } from "../../composants/Communs.jsx"
 import { consommerRetour } from "../../lib/retour.js"
-import { rpc, supabase, messageErreur } from "../../supabase.js"
+import { connexionEmail, creerCompteEmail, rpc, supabase, messageErreur } from "../../supabase.js"
 import { useSession } from "../../Session.jsx"
 import { t, traduireErreur } from "../../i18n.jsx"
 import { BoutonGoogle, Carte } from "../Acces.jsx"
@@ -55,7 +55,7 @@ function champMotDePasse(id, valeur, setValeur, libelle, autoComplete) {
   )
 }
 
-/** Inscription par e-mail et mot de passe : un lien de vérification est envoyé ; le compte SmartEval est créé ensuite. */
+/** Inscription par e-mail et mot de passe (sans lien de confirmation) ou avec Google : la session s'ouvre aussitôt, puis le compte SmartEval est créé. */
 export function InscriptionEnseignant() {
   const { session } = useSession()
   const naviguer = useNavigate()
@@ -69,16 +69,15 @@ export function InscriptionEnseignant() {
     if (!accepte) return setErreur(t("Acceptez les conditions d'utilisation pour continuer."))
     setErreur(""); setEnvoi(true)
     try {
-      const { error } = await supabase.auth.signUp({ email: email.trim(), password: mdp, options: { emailRedirectTo: adresse("/bienvenue") } })
-      if (error) throw error
-      setEnvoye(true)
+      const r = await creerCompteEmail(email, mdp)
+      if (r.aConfirmer) setEnvoye(true)
     } catch (x) { setErreur(messageErreur(x)) } finally { setEnvoi(false) }
   }
 
   if (envoye) return (
-    <Carte titre={t("Vérifiez votre adresse e-mail")}>
-      <div className="alert alert-success">{t("Un lien de confirmation vient d'être envoyé à {v0}. Ouvrez-le pour activer votre compte SmartEval.", { v0: email })}</div>
-      <p className="small text-muted mb-0">{t("Rien reçu après quelques minutes ? Vérifiez le dossier « Courrier indésirable », puis réessayez.")}</p>
+    <Carte titre={t("Compte en cours d'activation")}>
+      <div className="alert alert-warning">{t("Votre compte {v0} est enregistré mais pas encore activé. Réessayez de vous connecter dans un instant ; si le problème persiste, contactez NexIA School.", { v0: email })}</div>
+      <Link className="btn btn-primary w-100" to="/smarteval/connexion">{t("Se connecter")}</Link>
     </Carte>
   )
   return (
@@ -87,7 +86,7 @@ export function InscriptionEnseignant() {
       <form onSubmit={valider}>
         <div className="mb-3"><label className="form-label" htmlFor="se-email">{t("Adresse e-mail")}</label>
           <input className="form-control" id="se-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" autoFocus />
-          <div className="form-text">{t("N'importe quel fournisseur (Gmail, Yahoo, Outlook…). Elle sera vérifiée par un lien.")}</div></div>
+          <div className="form-text">{t("N'importe quel fournisseur (Gmail, Yahoo, Outlook…). Votre compte est créé aussitôt, sans lien à confirmer.")}</div></div>
         {champMotDePasse("se-mdp", mdp, setMdp, t("Mot de passe (8 caractères au moins)"), "new-password")}
         {champMotDePasse("se-mdp2", mdp2, setMdp2, t("Confirmez le mot de passe"), "new-password")}
         <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="se-cgu" checked={accepte} onChange={(e) => setAccepte(e.target.checked)} />
@@ -115,9 +114,8 @@ export function ConnexionEnseignant() {
   async function valider(e) {
     e.preventDefault(); setErreur(""); setInfo(""); setEnvoi(true)
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: mdp })
-      if (error) throw new Error(/confirm/i.test(error.message) ? t("Confirmez d'abord votre adresse e-mail (lien reçu par e-mail).") : t("Adresse e-mail ou mot de passe incorrect."))
-    } catch (x) { setErreur(x.message) } finally { setEnvoi(false) }
+      await connexionEmail(email, mdp)
+    } catch (x) { setErreur(t(x.message)) } finally { setEnvoi(false) }
   }
   async function oublie() {
     setErreur(""); setInfo("")
@@ -171,7 +169,7 @@ export function NouveauMotDePasse() {
   )
 }
 
-/** Adresse vérifiée, sans espace : création du compte SmartEval (ou de l'espace d'un établissement avec Google). */
+/** Compte personnel sans espace : création du compte SmartEval (ou de l'espace d'un établissement, ou demande de délégation). */
 export function Bienvenue() {
   const { pret, session, profil, enseignant, institution, sansCompte, sansEtablissement, recharger } = useSession()
   const naviguer = useNavigate()
@@ -210,7 +208,7 @@ export function Bienvenue() {
   )
   return (
     <Carte titre={t("Créer mon espace SmartEval")}>
-      <p className="small text-muted">{t("Adresse vérifiée : ")}<strong>{session.user.email}</strong>.{" "}
+      <p className="small text-muted">{t("Connecté : ")}<strong>{session.user.email}</strong>.{" "}
         <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => supabase.auth.signOut()}>{t("Changer de compte")}</button></p>
       <Alerte>{erreur}</Alerte>
       <form onSubmit={creer}>

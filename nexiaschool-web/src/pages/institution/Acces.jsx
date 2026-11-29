@@ -1,5 +1,5 @@
 // Comptes des délégations (départementales et régionales des enseignements secondaires) : inscription par e-mail
-// (tout fournisseur, adresse vérifiée par lien), connexion, demande de compte avec justificatif, suivi de la demande.
+// (tout fournisseur, compte ouvert aussitôt, sans lien de confirmation) ou avec Google, connexion, demande de compte avec justificatif, suivi de la demande.
 // Le compte n'ouvre l'espace qu'après validation par l'administrateur de NexIA School.
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
@@ -7,7 +7,7 @@ import { Alerte } from "../../composants/Communs.jsx"
 import { dateHeure } from "../../lib/format.js"
 import { statutDemande } from "../../lib/institution.js"
 import { useSession } from "../../Session.jsx"
-import { rpc, supabase, messageErreur } from "../../supabase.js"
+import { connexionEmail, creerCompteEmail, rpc, supabase, messageErreur } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
 import { BoutonGoogle, Carte } from "../Acces.jsx"
 import { ChoixLocalisation, deposerPiece } from "./Composants.jsx"
@@ -28,14 +28,14 @@ export function InscriptionDelegue() {
     if (!accepte) return setErreur(t("Acceptez les conditions d'utilisation pour continuer."))
     setErreur(""); setEnvoi(true)
     try {
-      const { error } = await supabase.auth.signUp({ email: email.trim(), password: mdp, options: { emailRedirectTo: adresse("/institution") } })
-      if (error) throw error
-      setEnvoye(true)
+      const r = await creerCompteEmail(email, mdp)
+      if (r.aConfirmer) setEnvoye(true)
     } catch (x) { setErreur(messageErreur(x)) } finally { setEnvoi(false) }
   }
   if (envoye) return (
-    <Carte titre={t("Vérifiez votre adresse e-mail")}>
-      <div className="alert alert-success">{t("Un lien de confirmation vient d'être envoyé à {v0}. Ouvrez-le, puis complétez votre demande de compte de délégation.", { v0: email })}</div>
+    <Carte titre={t("Compte en cours d'activation")}>
+      <div className="alert alert-warning">{t("Votre compte {v0} est enregistré mais pas encore activé. Réessayez de vous connecter dans un instant ; si le problème persiste, contactez NexIA School.", { v0: email })}</div>
+      <Link className="btn btn-primary w-100" to="/institution/connexion">{t("Se connecter")}</Link>
     </Carte>
   )
   return (
@@ -51,7 +51,7 @@ export function InscriptionDelegue() {
       <form onSubmit={valider}>
         <div className="mb-3"><label className="form-label" htmlFor="dl-email">{t("Adresse e-mail professionnelle")}</label>
           <input className="form-control" id="dl-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="email" autoFocus />
-          <div className="form-text">{t("N'importe quel fournisseur (Gmail, Yahoo, Outlook…). Elle sera vérifiée par un lien.")}</div></div>
+          <div className="form-text">{t("N'importe quel fournisseur (Gmail, Yahoo, Outlook…). Votre compte est créé aussitôt, sans lien à confirmer.")}</div></div>
         <div className="mb-3"><label className="form-label" htmlFor="dl-mdp">{t("Mot de passe (8 caractères au moins)")}</label>
           <input className="form-control" id="dl-mdp" type="password" minLength={8} maxLength={72} required value={mdp} onChange={(e) => setMdp(e.target.value)} autoComplete="new-password" /></div>
         <div className="mb-3"><label className="form-label" htmlFor="dl-mdp2">{t("Confirmez le mot de passe")}</label>
@@ -74,9 +74,8 @@ export function ConnexionDelegue() {
   async function valider(e) {
     e.preventDefault(); setErreur(""); setEnvoi(true)
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: mdp })
-      if (error) throw new Error(/confirm/i.test(error.message) ? t("Confirmez d'abord votre adresse e-mail (lien reçu par e-mail).") : t("Adresse e-mail ou mot de passe incorrect."))
-    } catch (x) { setErreur(x.message) } finally { setEnvoi(false) }
+      await connexionEmail(email, mdp)
+    } catch (x) { setErreur(t(x.message)) } finally { setEnvoi(false) }
   }
   async function oublie() {
     setErreur(""); setInfo("")

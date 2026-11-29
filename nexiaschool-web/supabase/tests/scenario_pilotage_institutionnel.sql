@@ -104,12 +104,14 @@ do $$ begin perform pg_temp.etre(current_setting('app.E1')::uuid);
   perform public.inst_demande_enregistrer(jsonb_build_object('niveau', 'departement', 'region_id', current_setting('app.centre'), 'departement_id', current_setting('app.mfoundi')));
   raise exception 'ÉCHEC : compte d''établissement devenu délégué';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : B1 un compte d''établissement ne peut pas demander un compte de délégué'; end $$;
--- e-mail non vérifié : soumission refusée
+-- e-mail non confirmé : soumission acceptée
 select pg_temp.etre(:'D0') \g /dev/null
 select public.inst_demande_enregistrer(json_build_object('niveau', 'departement', 'region_id', current_setting('app.centre'), 'departement_id', current_setting('app.lekie'),
   'nom', 'Test', 'telephone', '699000000', 'fonction', 'Délégué', 'justificatif', 'demandes/' || :'D0' || '/acte.pdf')::jsonb) \g /dev/null
-do $$ begin perform public.inst_demande_soumettre(); raise exception 'ÉCHEC : soumission sans e-mail vérifié';
-exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : B2 adresse e-mail vérifiée exigée'; end $$;
+-- plus de lien de confirmation (0058) : la demande se soumet sans adresse confirmée (essai annulé pour la suite du scénario)
+do $$ begin perform public.inst_demande_soumettre(); raise exception 'ANNULER';
+exception when others then if sqlerrm <> 'ANNULER' then raise exception 'ÉCHEC : soumission sans confirmation refusée : %', sqlerrm; end if;
+  raise notice 'ok : B2 demande soumise sans confirmation de l''adresse e-mail'; end $$;
 -- demande complète (adresse hors Gmail acceptée)
 select pg_temp.etre(:'D1') \g /dev/null
 select public.inst_demande_enregistrer(json_build_object('niveau', 'departement', 'region_id', current_setting('app.centre'), 'departement_id', current_setting('app.mfoundi'),

@@ -149,7 +149,7 @@ export default function OAuthAutoriser() {
     </Cadre>
   );
   if (sansEtablissement) return (
-    <Cadre><Alerte>{t("Ce compte Google n'est rattaché à aucun établissement.")}</Alerte>
+    <Cadre><Alerte>{t("Ce compte n'est rattaché à aucun établissement.")}</Alerte>
       <button className="btn btn-outline-secondary" onClick={() => supabase.auth.signOut()}>{t("Changer de compte")}</button></Cadre>
   );
 

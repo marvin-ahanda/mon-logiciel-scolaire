@@ -28,6 +28,14 @@ Méthode de livraison demandée par l'utilisateur (21/11/2026) : un commit local
 
 Décisions déjà prises avec l'utilisateur : périodes personnalisées (semestres) = regroupements de séquences ; « modifier le template » = textes, variables, couleurs, police, positions (pas d'éditeur libre) ; confirmation de lecture = liste des élèves dont le parent a ouvert le courrier + bouton « J'ai pris connaissance » ; F11 et F12 réservés à l'offre Premium (IA), les autres modules ouverts à toutes les offres (réglables par école dans la Console) ; le choix technique de F12 (modèle d'IA côté serveur ou catalogue guidé) sera soumis à l'utilisateur le moment venu.
 
+## Programme du 29/11/2026 (4 tâches, une à la fois, accord explicite entre chaque ; à la fin : push GitHub + publication)
+| # | Tâche | État |
+|---|---|---|
+| 1 | Création des comptes sans confirmation par e-mail (enseignants SmartEval, écoles par e-mail OU Google, DDES/DRES) | ✅ fait — migration 0058 + écrans ; **à la publication : désactiver « Confirm email » dans Supabase (Authentication → Sign In / Providers → Email)** |
+| 2 | Console : voir tous les comptes créés (écoles, enseignants SmartEval, DDES/DRES) et leur forfait (délégations gratuites) | à faire |
+| 3 | SmartEval gratuit : 3 évaluations, 50 soumissions par évaluation, accès à « IA et API » (MCP) | à faire |
+| 4 | Fiches statistiques internes : campagnes par trimestre (Paramètres), fiches des enseignants pré-remplies et calculées, rôle « animateur pédagogique », synthèse du département, fiche de l'établissement (un seul niveau par classe, en-tête bilingue du bulletin, signature et cachet), envoi au DDES | à faire |
+
 ## Autres tâches en attente (hors programme du jour)
 - #80 Audit avancé + corrections (largement fait : advisors Supabase revus).
 - #81 Durcissement sécurité **légal** (dépôt public, HSTS/CSP, WAF et anti-bot Cloudflare, RLS). Jamais de virus ni de contre-attaque ; refus déjà expliqué à l'utilisateur.
