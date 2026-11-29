@@ -174,6 +174,7 @@ exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end i
 
 -- I. SmartEval indépendant (Découverte : 2 soumissions) : soumission automatique désactivée, quota compté avec les compositions en cours
 reset role;
+update public.config_commerciale set se_decouverte_soumissions = 2;   -- limite réduite pour tester le quota
 insert into auth.users (id, email, email_confirmed_at) values ('e1e1e1e1-0000-4000-8000-000000000071', 'chrono.prof@gmail.com', now());
 \set ens7 e1e1e1e1-0000-4000-8000-000000000071
 set role authenticated;
@@ -248,3 +249,6 @@ do $$ begin perform public.smarteval_demarrer(current_setting('app.jsc'), jsonb_
   raise exception 'ÉCHEC : démarrage d''une évaluation non chronométrée';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : non-régression : pas de tentative pour une évaluation sans durée'; end $$;
 reset role;
+
+reset role;
+update public.config_commerciale set se_decouverte_soumissions = 50;

@@ -5474,3 +5474,9 @@ Object.assign(EN, {
   "À vérifier : vous déciderez sur la copie de l'élève.": "To check: you will decide on the student's paper.",
   "Fermer": "Close",
 })
+
+// SmartEval gratuit élargi (0061)
+Object.assign(EN, {
+  "Connexion à votre IA (MCP) : rubrique « IA et API » incluse": "Connection to your AI (MCP): “AI & API” section included",
+  "Gratuit pour commencer : {v0} évaluations, {v1} réponses par évaluation et la connexion à votre IA, pendant {v2} jours. Puis {v3} par an.": "Free to start: {v0} assessments, {v1} answers per assessment and the connection to your AI, for {v2} days. Then {v3} per year.",
+})

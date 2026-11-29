@@ -261,7 +261,7 @@ export default function Landing() {
               <Link className="ac-pilule" to="/smarteval/inscription"><span>{t("Créer mon compte SmartEval")}</span><span className="ac-pilule-rond"><Icone nom="fleche" /></span></Link>
               <Link className="ac-lien-souligne" to="/tarifs/smarteval">{t("Voir les offres SmartEval")}</Link>
             </div>
-            <p className="ac-note">{offres ? t("Gratuit pour commencer : {v0} évaluation et {v1} réponses pendant {v2} jours. Puis {v3} par an.",
+            <p className="ac-note">{offres ? t("Gratuit pour commencer : {v0} évaluations, {v1} réponses par évaluation et la connexion à votre IA, pendant {v2} jours. Puis {v3} par an.",
               { v0: offres.smarteval.decouverte.evaluations, v1: offres.smarteval.decouverte.soumissions, v2: offres.smarteval.decouverte.duree_jours, v3: fcfa(offres.smarteval.prix_annuel) }) : ""}</p>
           </div>
         </section>

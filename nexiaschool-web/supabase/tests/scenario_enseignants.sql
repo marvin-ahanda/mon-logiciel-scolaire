@@ -82,7 +82,13 @@ select (public.se_enregistrer(jsonb_build_object('titre', 'Bac blanc', 'competen
 select pg_temp.verifier(public.se_detail(:'se_brouillon') ->> 'classe' = 'Terminale D', 'SmartEval : classe « Terminale D » saisie librement');
 select set_config('app.se_brouillon', :'se_brouillon', false) \g /dev/null
 
--- B. Offre Découverte : une publication, deux soumissions
+-- B. Offre Découverte : mécanisme des limites, testé avec des limites réduites (1 publication, 2 soumissions) ;
+--    les valeurs réelles (3 évaluations, 50 réponses, 0061) sont vérifiées dans scenario_smarteval_gratuit.sql
+reset role;
+update public.config_commerciale set se_decouverte_evaluations = 1, se_decouverte_soumissions = 2;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'ens1', false) \g /dev/null
+-- B (suite). Offre Découverte : une publication, deux soumissions
 select public.se_publier(:'se1', 2, 'jours', '{}') ->> 'jeton' as jeton1 \gset
 select set_config('app.jeton1', :'jeton1', false) \g /dev/null
 select pg_temp.verifier((public.enseignant_contexte() -> 'offre' ->> 'credits_restants')::int = 0, 'Découverte : la publication consomme l''unique crédit');
@@ -367,3 +373,7 @@ select pg_temp.verifier(public._smarteval_anonymes('[{"numero": 3, "nom": "ABENA
 reset role;
 select pg_temp.verifier((public.offres_publiques() #>> '{smarteval,decouverte,duree_jours}')::int = 30
   and (public.offres_publiques() #>> '{etablissement,decouverte,duree_jours}')::int = 120, 'SmartEval : offre gratuite de 30 jours');
+
+reset role;
+update public.config_commerciale set se_decouverte_evaluations = 3, se_decouverte_soumissions = 50;
+\ir scenario_smarteval_gratuit.sql
