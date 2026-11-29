@@ -32,7 +32,7 @@ Décisions déjà prises avec l'utilisateur : périodes personnalisées (semestr
 | # | Tâche | État |
 |---|---|---|
 | 1 | Création des comptes sans confirmation par e-mail (enseignants SmartEval, écoles par e-mail OU Google, DDES/DRES) | ✅ fait — migration 0058 + écrans ; **à la publication : désactiver « Confirm email » dans Supabase (Authentication → Sign In / Providers → Email)** |
-| 2 | Console : voir tous les comptes créés (écoles, enseignants SmartEval, DDES/DRES) et leur forfait (délégations gratuites) | à faire |
+| 2 | Console : voir tous les comptes créés (écoles, enseignants SmartEval, DDES/DRES) et leur forfait (délégations gratuites) | ✅ fait — migration 0059, onglet Console → « Comptes créés » |
 | 3 | SmartEval gratuit : 3 évaluations, 50 soumissions par évaluation, accès à « IA et API » (MCP) | à faire |
 | 4 | Fiches statistiques internes : campagnes par trimestre (Paramètres), fiches des enseignants pré-remplies et calculées, rôle « animateur pédagogique », synthèse du département, fiche de l'établissement (un seul niveau par classe, en-tête bilingue du bulletin, signature et cachet), envoi au DDES | à faire |
 

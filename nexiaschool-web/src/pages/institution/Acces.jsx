@@ -28,7 +28,7 @@ export function InscriptionDelegue() {
     if (!accepte) return setErreur(t("Acceptez les conditions d'utilisation pour continuer."))
     setErreur(""); setEnvoi(true)
     try {
-      const r = await creerCompteEmail(email, mdp)
+      const r = await creerCompteEmail(email, mdp, "delegation")
       if (r.aConfirmer) setEnvoye(true)
     } catch (x) { setErreur(messageErreur(x)) } finally { setEnvoi(false) }
   }

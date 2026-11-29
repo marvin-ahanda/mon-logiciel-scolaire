@@ -399,6 +399,80 @@ function FonctionsEtablissement({ id, onMessage }) {
   )
 }
 
+// --- Comptes créés : registre de toutes les inscriptions (écoles, enseignants SmartEval, délégations, comptes inachevés) --
+const TYPES_COMPTE = { etablissement: "Établissement", enseignant: "Enseignant SmartEval", delegation: "Délégation (DDES / DRES)", inacheve: "Espace non finalisé" }
+const CONNEXIONS = { google: "Google", email: "E-mail et mot de passe", code: "Code (membre de groupe)", inconnu: "—" }
+const STATUTS_DEMANDE = { brouillon: "Demande en brouillon", soumise: "Demande soumise", en_verification: "En vérification", approuvee: "Approuvée",
+                          rejetee: "Rejetée", suspendue: "Suspendue", actif: "Actif", revoque: "Révoqué", desactive: "Désactivé", suspendu: "Suspendu", inacheve: "À finaliser" }
+export function libelleForfait(c) {
+  if (c.type === "delegation") return "Gratuit (délégation)"
+  if (c.type === "inacheve") return c.parcours === "delegation" ? "Gratuit (délégation)" : "—"
+  if (c.type === "etablissement") return c.forfait === "premium" ? "Premium" : c.forfait === "decouverte" ? "Découverte (essai gratuit)" : "Expiré"
+  return { decouverte: "Découverte (gratuit)", enseignant: "SmartEval Enseignant", groupe: "Groupe de département", aucune: "Aucun forfait en cours" }[c.forfait] || c.forfait || "—"
+}
+function couleurForfait(c) {
+  if (c.type === "delegation") return "text-bg-info"
+  if (["premium", "enseignant", "groupe"].includes(c.forfait)) return "text-bg-success"
+  if (c.forfait === "decouverte") return "text-bg-primary"
+  if (["expiree", "aucune"].includes(c.forfait)) return "text-bg-secondary"
+  return "text-bg-light border"
+}
+function Comptes() {
+  const [liste, erreur] = useDonnees(() => rpc("console_comptes"), [])
+  const [type, setType] = useState(""), [forfait, setForfait] = useState(""), [periode, setPeriode] = useState(""), [q, setQ] = useState("")
+  const lignes = useMemo(() => (liste || []).filter((c) => (!type || c.type === type)
+    && (!forfait || libelleForfait(c) === forfait)
+    && (!periode || actifRecent(c.cree_le, Number(periode)))
+    && (!q.trim() || [c.nom, c.titulaire, c.email, c.detail].some((x) => String(x || "").toLowerCase().includes(q.trim().toLowerCase())))), [liste, type, forfait, periode, q])
+  if (!liste) return <><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>
+  const n = (t, j) => liste.filter((c) => (!t || c.type === t) && (!j || actifRecent(c.cree_le, j))).length
+  const forfaits = [...new Set(liste.map(libelleForfait))].sort()
+  // inscriptions commencées (compte créé, espace pas encore finalisé) pour chaque parcours
+  const commences = (parcours) => { const k = liste.filter((c) => c.type === "inacheve" && c.parcours === parcours).length; return k ? ` · + ${pl(k, "inscription commencée", "inscriptions commencées")}` : "" }
+  const lien = (c) => c.type === "etablissement" ? <Link to={`/console/etablissements/${c.id}`}>{c.nom}</Link>
+    : c.type === "delegation" ? <Link to="/console/institutions">{c.nom}</Link> : c.nom
+  return (
+    <>
+      <div className="row g-3 mb-3">
+        <Carte titre="Comptes créés" valeur={entier.format(liste.length)} detail={`${pl(n("", 7), "nouveau")} en 7 jours · ${pl(n("", 30), "nouveau")} en 30 jours`} />
+        <Carte titre="Établissements" valeur={entier.format(n("etablissement"))} detail={`${pl(n("etablissement", 30), "nouveau")} en 30 jours${commences("etablissement")}`} />
+        <Carte titre="Enseignants SmartEval" valeur={entier.format(n("enseignant"))} detail={`${pl(n("enseignant", 30), "nouveau")} en 30 jours${commences("smarteval")}`} />
+        <Carte titre="Délégations (gratuites)" valeur={entier.format(n("delegation"))} detail={`${pl(n("delegation", 30), "nouvelle")} en 30 jours${commences("delegation")}`} />
+      </div>
+      <div className="d-flex flex-wrap gap-2 mb-3 align-items-center">
+        <input className="form-control" style={{ maxWidth: 280 }} placeholder="Rechercher (nom, e-mail…)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" />
+        <select className="form-select" style={{ maxWidth: 230 }} value={type} onChange={(e) => setType(e.target.value)} aria-label="Type de compte">
+          <option value="">Tous les types</option>{Object.entries(TYPES_COMPTE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <select className="form-select" style={{ maxWidth: 230 }} value={forfait} onChange={(e) => setForfait(e.target.value)} aria-label="Forfait">
+          <option value="">Tous les forfaits</option>{forfaits.map((f) => <option key={f}>{f}</option>)}</select>
+        <select className="form-select" style={{ maxWidth: 180 }} value={periode} onChange={(e) => setPeriode(e.target.value)} aria-label="Période de création">
+          <option value="">Depuis le début</option><option value="1">Aujourd'hui</option><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select>
+        <span className="text-muted small">{lignes.length} / {liste.length}</span>
+        <button className="btn btn-outline-secondary btn-sm ms-auto" onClick={() => exporter({ titre: "Comptes créés",
+          entetes: ["Créé le", "Type", "Compte", "Détail", "Titulaire", "E-mail", "Connexion", "Forfait", "Échéance", "Statut", "Dernière connexion"],
+          lignes: lignes.map((c) => [c.cree_le ? new Date(c.cree_le) : "", TYPES_COMPTE[c.type], c.nom, c.detail || "", c.titulaire || "", c.email || "", CONNEXIONS[c.connexion] || "",
+            libelleForfait(c), c.echeance ? new Date(c.echeance) : "", STATUTS_DEMANDE[c.statut] || c.statut || "", c.derniere_connexion ? new Date(c.derniere_connexion) : ""]) }, "comptes-crees-nexiaschool")}>Exporter (Excel)</button>
+      </div>
+      <div className="card shadow-sm"><div className="table-responsive"><table className="table table-hover align-middle mb-0 tableau-comptes">
+        <thead className="table-light"><tr><th>Créé le</th><th>Type</th><th>Compte</th><th>Titulaire</th><th>Connexion</th><th>Forfait</th><th>Statut</th><th>Dernière connexion</th></tr></thead>
+        <tbody>{lignes.map((c) => (
+          <tr key={`${c.type}-${c.id}`} data-type={c.type}>
+            <td className="small text-nowrap">{c.cree_le ? dateHeure(c.cree_le) : "—"}</td>
+            <td className="small">{TYPES_COMPTE[c.type]}</td>
+            <td>{lien(c)}{c.detail && <div className="small text-muted">{c.detail}</div>}</td>
+            <td className="small">{c.titulaire || "—"}{c.email && <div className="text-muted">{c.email}</div>}</td>
+            <td className="small">{CONNEXIONS[c.connexion] || "—"}</td>
+            <td><span className={`badge ${couleurForfait(c)}`}>{libelleForfait(c)}</span>
+              {c.echeance && <div className="small text-muted">jusqu'au {date(c.echeance)}</div>}
+              {c.type === "enseignant" && c.credits_total > 0 && <div className="small text-muted">{c.credits_restants} / {c.credits_total} évaluation(s)</div>}</td>
+            <td className="small">{STATUTS_DEMANDE[c.statut] || c.statut}</td>
+            <td className="small text-nowrap">{depuis(c.derniere_connexion)}</td></tr>))}
+          {!lignes.length && <tr><td colSpan={8} className="text-center text-muted py-4">Aucun compte.</td></tr>}</tbody>
+      </table></div></div>
+    </>
+  )
+}
+
 // --- Utilisateurs --------------------------------------------------------------------------------------------------
 function Utilisateurs() {
   const [liste, erreur, rafraichir] = useDonnees(() => rpc("console_utilisateurs"), [])
@@ -416,7 +490,7 @@ function Utilisateurs() {
         <span className="text-muted small">{lignes.length} / {liste.length}</span>
         <button className="btn btn-outline-secondary btn-sm ms-auto" onClick={() => exporter({ titre: "Utilisateurs",
           entetes: ["Nom", "Rôle", "Établissement", "Connexion", "E-mail", "Créé le", "Dernière connexion", "Statut"],
-          lignes: lignes.map((p) => [p.nom, LIBELLES_ROLES[p.role], p.etablissement, p.compte_google ? "Google" : "Code personnel", p.email, new Date(p.cree_le),
+          lignes: lignes.map((p) => [p.nom, LIBELLES_ROLES[p.role], p.etablissement, { google: "Google", email: "E-mail et mot de passe" }[p.connexion] || "Code personnel", p.email, new Date(p.cree_le),
             p.derniere_connexion ? new Date(p.derniere_connexion) : "", p.actif ? "Actif" : "Désactivé"]) }, "utilisateurs-nexiaschool")}>Exporter (Excel)</button>
       </div>
       <div className="card shadow-sm"><div className="table-responsive"><table className="table table-hover align-middle mb-0">
@@ -424,7 +498,7 @@ function Utilisateurs() {
         <tbody>{lignes.map((p) => (
           <tr key={p.id}><td>{p.nom}{p.proprietaire && <span className="badge text-bg-light border ms-1">vous</span>}</td><td className="small">{LIBELLES_ROLES[p.role]}</td>
             <td><Link to={`/console/etablissements/${p.etablissement_id}`}>{p.etablissement}</Link>{p.etablissement_suspendu && <span className="badge text-bg-danger ms-1">suspendu</span>}</td>
-            <td className="small">{p.compte_google ? <>Google<div className="text-muted">{p.email}</div></> : "Code personnel"}</td>
+            <td className="small">{p.compte_google ? <>{p.connexion === "email" ? "E-mail et mot de passe" : "Google"}<div className="text-muted">{p.email}</div></> : "Code personnel"}</td>
             <td className="small text-nowrap">{depuis(p.derniere_connexion)}</td>
             <td>{p.actif ? <span className="badge text-bg-success">actif</span> : <span className="badge text-bg-secondary">désactivé</span>}</td>
             <td className="text-end"><ActionsUtilisateur p={p} onFait={() => { setMsg({ ok: "Modification enregistrée." }); rafraichir() }} onErreur={(m) => setMsg({ erreur: m })} /></td></tr>))}
@@ -541,6 +615,7 @@ export default function Console() {
         <h1 className="h3 mb-3">Console de la plateforme</h1>
         <ul className="nav nav-tabs mb-3 flex-nowrap overflow-auto">
           <li className="nav-item"><NavLink className={onglet} to="/console" end>Vue d'ensemble</NavLink></li>
+          <li className="nav-item"><NavLink className={onglet} to="/console/comptes">Comptes créés</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/etablissements">Établissements</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/utilisateurs">Utilisateurs</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/journal">Journal</NavLink></li>
@@ -549,6 +624,7 @@ export default function Console() {
         </ul>
         <Routes>
           <Route index element={<VueEnsemble />} />
+          <Route path="comptes" element={<Comptes />} />
           <Route path="etablissements" element={<><MessageRetour /><Etablissements /></>} />
           <Route path="etablissements/:id" element={<FicheEtablissement />} />
           <Route path="utilisateurs" element={<Utilisateurs />} />

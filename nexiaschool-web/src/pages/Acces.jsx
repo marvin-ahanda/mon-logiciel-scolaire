@@ -125,7 +125,7 @@ export function FormulaireEmail({ mode, idPrefixe = "fe" }) {
     setEnvoi(true)
     try {
       if (!inscription) return await connexionEmail(email, mdp)
-      const r = await creerCompteEmail(email, mdp)
+      const r = await creerCompteEmail(email, mdp, "etablissement")
       if (r.aConfirmer) setErreur(t("Votre compte {v0} est enregistré mais pas encore activé. Réessayez de vous connecter dans un instant ; si le problème persiste, contactez NexIA School.", { v0: email }))
     } catch (x) { setErreur(t(x.message)) } finally { setEnvoi(false) }
   }

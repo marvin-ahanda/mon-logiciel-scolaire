@@ -70,9 +70,10 @@ export async function connexionGoogle(chemin = "/") {
  * Renvoie { ouvert: true } quand la session est ouverte ; { aConfirmer: true } seulement si le projet Supabase exige
  * encore la confirmation des adresses (option « Confirm email » à désactiver dans Authentication → Providers → Email).
  */
-export async function creerCompteEmail(email, motDePasse) {
+export async function creerCompteEmail(email, motDePasse, parcours = "") {
   const adresse = email.trim()
-  const { data, error } = await supabase.auth.signUp({ email: adresse, password: motDePasse })
+  // le parcours choisi (etablissement, smarteval, delegation) est noté sur le compte : la console l'affiche tant que l'espace n'est pas finalisé
+  const { data, error } = await supabase.auth.signUp({ email: adresse, password: motDePasse, options: parcours ? { data: { parcours } } : undefined })
   if (error) throw new Error(messageErreur(error))
   if (data?.session) return { ouvert: true }
   const r = await supabase.auth.signInWithPassword({ email: adresse, password: motDePasse })
