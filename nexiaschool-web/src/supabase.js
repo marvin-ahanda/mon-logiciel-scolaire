@@ -28,7 +28,7 @@ export function messageErreur(e) {
   if (/duplicate key|23505/.test(m + (e.code || ""))) return t("Cette valeur existe déjà.");
   if (/foreign key|23503/.test(m + (e.code || ""))) return t("Élément encore utilisé ailleurs : suppression ou liaison impossible.");
   if (/Failed to fetch|NetworkError/i.test(m)) return t("Connexion au serveur impossible. Vérifiez votre accès à Internet.");
-  if (/already registered|already exists|user_already_exists/i.test(m + (e.code || ""))) return t("Un compte existe déjà avec cette adresse e-mail : connectez-vous.");
+  if (/already registered|already exists|user_already_exists/i.test(m + (e.code || ""))) return t("Cette adresse e-mail a déjà servi à créer un compte : la création est impossible. Connectez-vous avec cette adresse, ou utilisez une autre adresse e-mail.");
   if (/password should be|weak_password|at least \d+ characters/i.test(m + (e.code || ""))) return t("Mot de passe trop court : 8 caractères au moins.");
   if (/rate limit|too many requests|over_email_send_rate_limit|429/i.test(m + (e.code || e.status || ""))) return t("Trop de tentatives : patientez une minute puis réessayez.");
   if (/invalid email|email address .* is invalid|validation_failed/i.test(m + (e.code || ""))) return t("Adresse e-mail invalide.");

@@ -38,6 +38,20 @@ select set_config('request.jwt.claim.sub', :'ens5', false) \g /dev/null
 do $$ begin perform public.enseignant_inscription('Non', 'Confirmé'); raise exception 'ANNULER';
 exception when others then if sqlerrm <> 'ANNULER' then raise exception 'ÉCHEC : inscription sans confirmation refusée : %', sqlerrm; end if;
   raise notice 'ok : inscription : compte SmartEval créé sans confirmation de l''adresse e-mail'; end $$;
+-- une adresse déjà utilisée pour un compte SmartEval (même écrite autrement en majuscules) ne crée pas un second compte
+reset role;
+insert into auth.users (id, email) values ('e1e1e1e1-0000-4000-8000-000000000099', 'Awa.Prof@GMAIL.com');
+set role authenticated;
+select set_config('request.jwt.claim.sub', 'e1e1e1e1-0000-4000-8000-000000000099', false) \g /dev/null
+do $$ begin perform public.enseignant_inscription('Doublon', 'Awa'); raise exception 'ÉCHEC : second compte avec la même adresse';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if;
+  if sqlerrm not like 'Cette adresse e-mail a déjà servi à créer un compte SmartEval%' then raise exception 'ÉCHEC : message inattendu : %', sqlerrm; end if;
+  raise notice 'ok : inscription : adresse déjà utilisée pour un compte SmartEval refusée, message explicite'; end $$;
+reset role;
+do $$ begin insert into public.comptes_enseignants (id, type, nom, email) values ('e1e1e1e1-0000-4000-8000-000000000099', 'email', 'X', 'awa.prof@gmail.com');
+  raise exception 'ÉCHEC : doublon d''adresse inséré';
+exception when unique_violation then raise notice 'ok : base : une adresse e-mail ne peut porter qu''un seul compte SmartEval (index d''unicité)'; end $$;
+set role authenticated;
 select set_config('request.jwt.claim.sub', :'admin_a', false) \g /dev/null
 do $$ begin perform public.enseignant_inscription('Admin', 'Établissement'); raise exception 'ÉCHEC : compte d''établissement';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : inscription : un compte d''établissement n''est pas converti'; end $$;

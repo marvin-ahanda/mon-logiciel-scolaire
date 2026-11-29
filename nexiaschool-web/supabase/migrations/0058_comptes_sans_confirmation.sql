@@ -16,6 +16,10 @@ begin
     raise exception 'Ce compte est celui d''un établissement : créez votre espace SmartEval avec une autre adresse e-mail.' using errcode = 'P0001';
   end if;
   if exists (select 1 from public.comptes_enseignants where id = u.id) then return public.enseignant_contexte(); end if;
+  -- une adresse e-mail ne sert qu'à un seul compte SmartEval (majuscules ignorées), même si un autre accès porte la même adresse
+  if exists (select 1 from public.comptes_enseignants where type = 'email' and lower(email) = lower(u.email)) then
+    raise exception 'Cette adresse e-mail a déjà servi à créer un compte SmartEval : la création d''un nouveau compte est impossible. Connectez-vous avec cette adresse, ou utilisez une autre adresse e-mail.' using errcode = 'P0001';
+  end if;
   if char_length(btrim(coalesce(p_nom, ''))) < 1 then raise exception 'Indiquez votre nom.' using errcode = 'P0001'; end if;
   v_gratuit := public._essai_gratuit(u.email, 'smarteval', cfg.se_decouverte_duree_jours);
   insert into public.comptes_enseignants (id, type, nom, prenom, email, decouverte_fin)
@@ -160,4 +164,14 @@ begin
   values (auth.uid(), v_etab, upper(left(btrim(p_admin_nom), 150)), left(btrim(coalesce(p_admin_prenom, '')), 150), 'admin', true,
           public._hacher(encode(extensions.gen_random_bytes(16), 'hex')));
   return json_build_object('id', v_etab, 'etablissement', btrim(p_nom), 'code_etablissement', code_etab);
+end $$;
+
+-- Unicité des adresses e-mail des comptes SmartEval (majuscules ignorées). Si d'anciens doublons existaient, l'index n'est
+-- pas créé (la fonction d'inscription ci-dessus bloque de toute façon tout nouveau doublon) et un avertissement est affiché.
+do $$ begin
+  if exists (select 1 from public.comptes_enseignants where type = 'email' and coalesce(email, '') <> '' group by lower(email) having count(*) > 1) then
+    raise warning 'comptes_enseignants : doublons d''adresses e-mail existants, index d''unicité non créé';
+  else
+    create unique index if not exists comptes_enseignants_email_unique on public.comptes_enseignants (lower(email)) where type = 'email' and coalesce(email, '') <> '';
+  end if;
 end $$;
