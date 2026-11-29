@@ -2429,7 +2429,7 @@ Object.assign(EN, {
   "L'offre Découverte est gratuite (jusqu'à 50 élèves). Essentiel coûte 30 000 FCFA par mois, Pro 55 000 FCFA et Premium 80 000 FCFA. En payant à l'année, deux mois sont offerts. Rien ne vous est facturé sans votre accord.": "The Discovery plan is free (up to 50 students). Essential costs 30,000 FCFA per month, Pro 55,000 FCFA and Premium 80,000 FCFA. Pay yearly and get two months free. Nothing is charged without your agreement.",
   "Puis-je changer d'offre ?": "Can I change plans?",
   "Oui, à tout moment. Toutes les données de l'établissement sont conservées. Dans une offre inférieure, les fonctionnalités avancées restent visibles en aperçu : vous savez exactement ce que vous gagnez en changeant d'offre.": "Yes, at any time. All of the school's data is kept. On a lower plan, advanced features remain visible as a preview: you know exactly what you gain by upgrading.",
-  "Vidéo de démonstration de NexIA School (2 minutes)": "NexIA School demo video (2 minutes)",
+  "Vidéo de démonstration de NexIA School (2 min 30)": "NexIA School demo video (2 min 30)",
   "Votre navigateur ne peut pas lire cette vidéo.": "Your browser cannot play this video.",
   "Période de paiement": "Billing period",
   "Mensuel": "Monthly",
@@ -2444,7 +2444,7 @@ Object.assign(EN, {
 
 Object.assign(EN, {
   "Lire la vidéo de démonstration": "Play the demo video",
-  "Voir la démo · 2 min": "Watch the demo · 2 min",
+  "Voir la démo · 2 min 30": "Watch the demo · 2 min 30",
 })
 
 Object.assign(EN, {
@@ -2568,7 +2568,7 @@ Object.assign(EN, {
   "Notes, discipline, finances, parents et courrier réunis, sur ordinateur comme sur téléphone, même quand la connexion coupe.":
     "Marks, discipline, finances, parents and mail together, on computer and phone, even when the connection drops.",
   "Démo": "Demo",
-  "Voyez NexIA School en deux minutes": "See NexIA School in two minutes",
+  "Voyez NexIA School en 2 min 30": "See NexIA School in 2 min 30",
   "Démarrer": "Get started",
   "Opérationnel le jour même, en trois étapes": "Up and running the same day, in three steps",
   "Créez l'espace de l'établissement": "Create your school's space",

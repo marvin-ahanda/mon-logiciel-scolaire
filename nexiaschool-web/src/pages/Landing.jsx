@@ -59,14 +59,16 @@ function Demo() {
   const [lancee, setLancee] = useState(false)
   return (
     <div className="ac-video">
-      <video ref={ref} controls={lancee} preload="none" playsInline poster={`${MEDIA}nexiaschool-demo-apercu.webp`}
-             aria-label={t("Vidéo de démonstration de NexIA School (2 minutes)")} onPlay={() => setLancee(true)}>
-        <source src={`${MEDIA}nexiaschool-demo.mp4`} type="video/mp4" />
+      <video ref={ref} controls={lancee} preload="none" playsInline width="1280" height="720" poster={`${MEDIA}nexiaschool-demo-apercu-v2.webp`}
+             aria-label={t("Vidéo de démonstration de NexIA School (2 min 30)")} onPlay={() => setLancee(true)}>
+        {/* AV1 (5 Mo) pour les navigateurs récents, H.264 (7 Mo) pour tous les autres : le navigateur choisit seul */}
+        <source src={`${MEDIA}nexiaschool-demo-v2.webm`} type='video/webm; codecs="av01.0.05M.08, opus"' />
+        <source src={`${MEDIA}nexiaschool-demo-v2.mp4`} type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
         {t("Votre navigateur ne peut pas lire cette vidéo.")}
       </video>
       {!lancee && (
         <button type="button" className="ac-lecture" onClick={() => { setLancee(true); ref.current?.play() }} aria-label={t("Lire la vidéo de démonstration")}>
-          <span className="ac-lecture-rond" aria-hidden="true" /><span className="ac-lecture-texte">{t("Voir la démo · 2 min")}</span>
+          <span className="ac-lecture-rond" aria-hidden="true" /><span className="ac-lecture-texte">{t("Voir la démo · 2 min 30")}</span>
         </button>)}
     </div>
   )
@@ -221,7 +223,7 @@ export default function Landing() {
         <section id="demo" className="ac-section ac-section-serree">
           <div className="ac-conteneur">
             <p className="ac-etiquette">{t("Démonstration")}</p>
-            <h2>{t("Voyez NexIA School en deux minutes")}</h2>
+            <h2>{t("Voyez NexIA School en 2 min 30")}</h2>
             <div className="ac-carte ac-carte-video ac-apparait"><Demo /></div>
           </div>
         </section>

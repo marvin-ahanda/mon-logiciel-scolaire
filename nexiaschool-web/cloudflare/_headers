@@ -11,6 +11,10 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Vidéo et images de la page d'accueil (nom versionné : un nouveau fichier = un nouveau nom) : gardées un an
+/media/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # Service worker et page « hors ligne » : toujours revérifiés, pour que les mises à jour arrivent vite
 /sw.js
   Cache-Control: no-cache
