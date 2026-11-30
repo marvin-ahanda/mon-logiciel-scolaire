@@ -42,6 +42,7 @@ const Finance = page(() => import("./pages/Finance.jsx"))
 const MesBulletinsPaie = page(() => import("./pages/finances/MesBulletinsPaie.jsx"))
 const Statistiques = page(() => import("./pages/Statistiques.jsx"))
 const Parametres = page(() => import("./pages/Parametres.jsx"))
+const FichesInternes = page(() => import("./pages/FichesInternes.jsx"))
 const Personnel = page(() => import("./pages/Personnel.jsx"))
 const Abonnement = page(() => import("./pages/Abonnement.jsx"))
 const Resultats = page(() => import("./pages/Resultats.jsx"))
@@ -181,6 +182,7 @@ export default function App({ Routeur = BrowserRouter, adresse }) {
             <Route path="/smarteval/:id" element={<ResultatsEvaluation />} />
             <Route path="/emploi-du-temps" element={<Suspense fallback={<Chargement />}><ConsultationEdt /></Suspense>} />
             <Route path="/automatisations" element={<MesAutomatisations />} />
+            <Route path="/fiches/*" element={<FichesInternes />} />
           </Route>
           <Route element={<Protege droit="peutNoter" />}>
             <Route path="/notes/saisie" element={<Saisie />} />

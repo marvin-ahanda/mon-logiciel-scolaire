@@ -18,7 +18,7 @@ const CIBLES = [
 const SAUT = new Set(["host", "connection", "keep-alive", "transfer-encoding", "upgrade", "cf-connecting-ip", "cf-ipcountry", "cf-ray", "cf-visitor", "x-forwarded-proto", "x-real-ip"])
 
 // Routes de l'application (src/App.jsx et sous-routeurs) : servies (200) mais jamais indexées. Toute autre adresse : 404.
-export const APPLICATION = /^\/(etablissement|inscription|connexion|commencer|bienvenue|acces|parent|verifier|recu|distinction|carte|e|oauth|tarifs|smarteval|enseignant|institution|console|developpeur|mes-bulletins-paie|emploi-du-temps|automatisations|notes|excel|discipline|courrier|finance|eleves|parametres|personnel|abonnement|statistiques|fiches-statistiques|courriers-institutionnels|hors-ligne|app-shell)(\/|$)/
+export const APPLICATION = /^\/(etablissement|inscription|connexion|commencer|bienvenue|acces|parent|verifier|recu|distinction|carte|e|oauth|tarifs|smarteval|enseignant|institution|console|developpeur|mes-bulletins-paie|emploi-du-temps|automatisations|notes|excel|discipline|courrier|finance|eleves|parametres|personnel|abonnement|statistiques|fiches-statistiques|fiches|courriers-institutionnels|hors-ligne|app-shell)(\/|$)/
 
 // En-têtes de sécurité (copie de cloudflare/_headers) : posés aussi ici au cas où _headers ne s'appliquerait pas à une réponse de Function.
 const SECURITE = {

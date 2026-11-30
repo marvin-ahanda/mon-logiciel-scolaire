@@ -18,14 +18,16 @@ const ParametresParcours = lazy(() => import("./ParametresParcours.jsx"))
 const ParametresCartes = lazy(() => import("./ParametresCartes.jsx"))           // modèles et PDF chargés à la demande
 const ParametresDistinctions = lazy(() => import("./ParametresDistinctions.jsx"))   // certificats PDF chargés à la demande
 const EmploiDuTemps = lazy(() => import("./edt/EmploiDuTemps.jsx"))     // module chargé à la demande (moteur, exports)
-const Automatisations = lazy(() => import("./Automatisations.jsx"))      // automatisations personnelles (même écran que la rubrique du personnel)
+const Automatisations = lazy(() => import("./Automatisations.jsx"))
+const ParametresFiches = lazy(() => import("./FichesInternes.jsx").then((m) => ({ default: m.ParametresFiches })))
+const ParametresSignatures = lazy(() => import("./ParametresCartes.jsx").then((m) => ({ default: m.ParametresSignatures })))      // automatisations personnelles (même écran que la rubrique du personnel)
 
 // Rubriques des Paramètres, regroupées (le premier élément de chaque groupe est sa page d'arrivée)
 const GROUPES = [
   ["Établissement", [["", "Établissement"], ["exercices", "Exercices et séquences"], ["transition", "Transition d'année", "parcours"]]],
   ["Organisation pédagogique", [["sections", "Sections"], ["classes", "Classes"], ["matieres", "Matières"], ["coefficients", "Matières par classe"], ["parcours", "Parcours et orientation", "parcours"]]],
-  ["Évaluation et vie scolaire", [["discipline", "Discipline"], ["decisions", "Décisions de fin de période", "decisions"], ["distinctions", "Récompenses et distinctions", "distinctions"]]],
-  ["Documents", [["cartes", "Cartes scolaires", "cartes"]]],
+  ["Évaluation et vie scolaire", [["discipline", "Discipline"], ["decisions", "Décisions de fin de période", "decisions"], ["distinctions", "Récompenses et distinctions", "distinctions"], ["fiches-statistiques", "Fiches statistiques"]]],
+  ["Documents", [["signatures", "Signature et cachet"], ["cartes", "Cartes scolaires", "cartes"]]],
   ["Emploi du temps", [["emploi-du-temps", "Emploi du temps", "edt"]]],
   ["Mes automatisations", [["automatisations", "Mes automatisations", "ia"]]],
 ]
@@ -60,6 +62,8 @@ export default function Parametres() {
         <Route path="distinctions" element={<Verrou fonction="distinctions"><Suspense fallback={<Chargement />}><ParametresDistinctions /></Suspense></Verrou>} />
         <Route path="transition" element={<Verrou fonction="parcours"><Suspense fallback={<Chargement />}><ParametresTransition /></Suspense></Verrou>} />
         <Route path="parcours" element={<Verrou fonction="parcours"><Suspense fallback={<Chargement />}><ParametresParcours /></Suspense></Verrou>} />
+        <Route path="fiches-statistiques" element={<Suspense fallback={<Chargement />}><ParametresFiches /></Suspense>} />
+        <Route path="signatures" element={<Suspense fallback={<Chargement />}><ParametresSignatures /></Suspense>} />
         <Route path="cartes" element={<Verrou fonction="cartes"><Suspense fallback={<Chargement />}><ParametresCartes /></Suspense></Verrou>} />
         <Route path="emploi-du-temps" element={<Verrou fonction="edt"><Suspense fallback={<Chargement />}><EmploiDuTemps /></Suspense></Verrou>} />
         <Route path="automatisations" element={<Verrou fonction="ia"><Suspense fallback={<Chargement />}><Automatisations /></Suspense></Verrou>} />

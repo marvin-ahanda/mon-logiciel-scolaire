@@ -152,6 +152,20 @@ function Modele({ reference, recharger }) {
 }
 
 // --- 2. Cachet et signature --------------------------------------------------------------------------------
+/** Rubrique « Signature et cachet » des Paramètres : ressources de l'établissement (réservées à l'administration),
+ *  utilisables sur les cartes, distinctions, fiches statistiques, courriers aux parents et documents officiels. */
+export function ParametresSignatures() {
+  const [signatures, erreur, recharger] = useDonnees(() => supabase.from("signatures_etablissement").select("*").order("ajoute_le", { ascending: false }).then(verifier), [])
+  if (!signatures) return <><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>
+  return (
+    <>
+      <h2 className="h5">{t("Signature et cachet de l'établissement")}</h2>
+      <p className="small text-muted">{t("Importés une seule fois, réservés à l'administration, ils sont utilisés sur les cartes scolaires, les certificats de distinction, les fiches statistiques, les courriers aux parents et les documents officiels de l'établissement.")}</p>
+      <Signatures reference={{ signatures }} recharger={recharger} />
+    </>
+  )
+}
+
 function Signatures({ reference, recharger }) {
   const { etablissement } = useSession()
   const [msg, setMsg] = useState({}), [apercus, setApercus] = useState({})

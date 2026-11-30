@@ -8,6 +8,7 @@ import AlerteFinance from "./AlerteFinance.jsx"
 import AlerteDiscipline from "./AlerteDiscipline.jsx"
 import AlerteNotes from "./AlerteNotes.jsx"
 import AlerteSmartEval from "./AlerteSmartEval.jsx"
+import AlerteFiches from "./AlerteFiches.jsx"
 import AlerteCourrier from "./AlerteCourrier.jsx"
 import AlerteInstitution from "./AlerteInstitution.jsx"
 import { Chargement, LimiteChargement } from "./Communs.jsx"
@@ -129,6 +130,7 @@ export default function MiseEnPage() {
               {!estAdmin && rubrique("/emploi-du-temps", t("Emploi du temps"))}
               {!estAdmin && rubrique("/automatisations", t("Automatisations"))}
               {rubrique("/smarteval", <>SmartEval <span className="badge se-badge-ia">IA</span></>)}
+              {rubrique("/fiches", t("Fiches statistiques"))}
               {estAdmin && rubrique("/statistiques", t("Statistiques"))}
               {estAdmin && <Menu titre={t("Délégation")} liens={[["/fiches-statistiques", t("Mes fiches statistiques")], ["/fiches-statistiques/historique", t("Historique des publications")], ["/courriers-institutionnels", t("Courriers institutionnels")], ["/fiches-statistiques/notifications", t("Notifications")]]} />}
               {estAdmin && <li className="nav-item"><NavLink className={lien} to="/parametres">{t("Paramètres")}</NavLink></li>}
@@ -157,6 +159,7 @@ export default function MiseEnPage() {
       {exercice && (
         <div className="bulles-alertes no-print">
           <AlerteSmartEval />
+          <AlerteFiches />
           {peutCourrier && <AlerteCourrier />}
           {estAdmin && <AlerteNotes />}
           {estAdmin && <AlerteInstitution />}
