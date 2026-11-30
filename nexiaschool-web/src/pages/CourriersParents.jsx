@@ -8,6 +8,7 @@ import { cyclesDe, structurer } from "../lib/pv/donnees.js"
 import { remplir, STATUTS, statutAffiche } from "../lib/relances.js"
 import { useSession } from "../Session.jsx"
 import { rpc, supabase, toutCharger, verifier } from "../supabase.js"
+import { signaturesEnService } from "../lib/signatures.js"
 import { t } from "../i18n.jsx"
 
 export const SUJETS = { reunion: "Réunion", fermeture: "Fermeture", evenement: "Évènement", discipline: "Mesure disciplinaire", convocation: "Convocation",
@@ -40,7 +41,10 @@ export default function CourriersParents() {
 const CIBLAGE_VIDE = { mode: "groupe", classes: [], niveaux: [], cycles: [], sections: [], paiement: "", sexe: "", anciennete: "", redoublant: "", inscriptions: [] }
 
 function Nouveau({ onEnvoye, onErreur }) {
-  const { exercice } = useSession()
+  const { exercice, etablissement } = useSession()
+  // cachet et signature en service (Paramètres → Signature et cachet) : apposés automatiquement si l'administration le souhaite
+  const [signatures] = useDonnees(() => signaturesEnService().catch(() => ({})), [])
+  const [signer, setSigner] = useState(true)
   const [ref, erreur] = useDonnees(async () => {
     const [classes, niveaux, cycles, sections, modeles] = await Promise.all([
       supabase.from("classes").select("*").order("ordre").order("libelle").then(verifier),
@@ -80,7 +84,9 @@ function Nouveau({ onEnvoye, onErreur }) {
     try {
       // l'heure saisie est celle de l'établissement (Douala, UTC+1), quel que soit le fuseau de l'ordinateur
       const r = await rpc("courrier_admin_envoyer", { p: { ...f, programme_le: f.programme_le ? `${f.programme_le}:00+01:00` : null, ciblage, piece_id: piece?.id || null,
-        description_cible: f.description_cible || descriptionCiblage(ciblage, ref), confirmation: { nombre: nombreConfirme.trim(), empreinte: apercu.empreinte } } })
+        description_cible: f.description_cible || descriptionCiblage(ciblage, ref), confirmation: { nombre: nombreConfirme.trim(), empreinte: apercu.empreinte },
+        ...(signer && (signatures?.signature || signatures?.cachet) ? { signature: { signature: signatures.signature?.donnees || null, cachet: signatures.cachet?.donnees || null,
+          nom: etablissement?.nom_chef || "", qualite: t("Le Chef d'établissement") } } : {}) } })
       onEnvoye(r.statut === "programme" ? t("{v0} courrier(s) programmé(s) pour le {v1}.", { v0: r.destinataires, v1: dateHeure(r.programme_le) })
         : t("{v0} courrier(s) envoyé(s) aux parents.", { v0: r.destinataires }))
     } catch (err) { onErreur(err.message); setApercu(null) } finally { setEnCours(false) }
@@ -109,6 +115,14 @@ function Nouveau({ onEnvoye, onErreur }) {
           </div>
           <div className="form-check mb-2"><input className="form-check-input" type="checkbox" id="ca-conf" checked={f.confirmation_lecture} onChange={(e) => setF({ ...f, confirmation_lecture: e.target.checked })} />
             <label className="form-check-label small" htmlFor="ca-conf">{t("Demander une confirmation de lecture (le parent clique « J'ai pris connaissance » ; vous voyez qui a ouvert le courrier)")}</label></div>
+          <div className="form-check mb-2 choix-signature"><input className="form-check-input" type="checkbox" id="ca-sig" checked={signer && !!(signatures?.signature || signatures?.cachet)}
+            disabled={!signatures || !(signatures.signature || signatures.cachet)} onChange={(e) => setSigner(e.target.checked)} />
+            <label className="form-check-label small" htmlFor="ca-sig">{t("Apposer automatiquement la signature et le cachet du chef d'établissement")}
+              {signatures && !(signatures.signature || signatures.cachet) && <span className="text-muted"> — {t("aucun importé (Paramètres → Signature et cachet)")}</span>}</label>
+            {signer && (signatures?.signature || signatures?.cachet) && <div className="d-flex align-items-center gap-2 mt-1 apercu-signature">
+              {signatures.cachet && <img src={signatures.cachet.donnees} alt={t("Cachet")} style={{ maxHeight: 48 }} />}
+              {signatures.signature && <img src={signatures.signature.donnees} alt={t("Signature")} style={{ maxHeight: 40 }} />}
+              <span className="small text-muted">{etablissement?.nom_chef}</span></div>}</div>
           <div className="mb-2" style={{ maxWidth: 320 }}><label className="form-label small mb-1" htmlFor="ca-quand">{t("Programmer l'envoi (facultatif)")}</label>
             <input id="ca-quand" type="datetime-local" className="form-control form-control-sm" value={f.programme_le} onChange={(e) => setF({ ...f, programme_le: e.target.value })} />
             <div className="form-text">{t("Heure de l'établissement (Douala, UTC+1).")}</div></div>

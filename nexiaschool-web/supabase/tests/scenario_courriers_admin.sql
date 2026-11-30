@@ -65,7 +65,11 @@ select pg_temp.verifier((select statut from public.courriers_envois where id = :
   and (select statut from public.courriers_ecole where envoi_id = :'envoi_prog') = 'annule', 'envoi programmé annulé avant son heure');
 select public.courrier_admin_envoyer(jsonb_build_object('sujet', 'rappel', 'objet', 'Rappel pour {eleve}', 'corps', 'Rappel : sortie scolaire demain.',
   'ciblage', jsonb_build_object('mode', 'eleves', 'inscriptions', jsonb_build_array(:'ins_a')), 'programme_le', (now() + interval '2 hours')::text,
-  'confirmation', jsonb_build_object('nombre', '1', 'empreinte', md5(:'ins_a')))) ->> 'envoi_id' as envoi_tard \gset
+  'confirmation', jsonb_build_object('nombre', '1', 'empreinte', md5(:'ins_a')),
+  'signature', jsonb_build_object('signature', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+                                  'cachet', 'javascript:alert(1)', 'nom', 'AHANDA Marvin', 'qualite', 'Le Chef d''établissement'))) as env_sig \gset
+select :'env_sig'::jsonb ->> 'envoi_id' as envoi_tard \gset
+select pg_temp.verifier((:'env_sig'::jsonb ->> 'signe')::boolean, 'courrier : signature du chef d''établissement apposée à l''envoi');
 reset role;
 update public.courriers_envois set programme_le = now() - interval '1 minute' where id = :'envoi_tard';   -- l'heure est venue
 set role authenticated;
@@ -88,6 +92,10 @@ select set_config('app.pce', :'pce', false) \g /dev/null
 select pg_temp.verifier((select count(*) from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'categorie' = 'administratif') = 2
   and not exists (select 1 from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'objet' like 'Convocation%'),
   'parent : courrier de la classe et rappel programmé échu reçus ; courrier annulé invisible');
+select pg_temp.verifier((select x #>> '{signature,nom}' from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'objet' like 'Rappel%') = 'AHANDA Marvin'
+  and (select x #>> '{signature,signature}' from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'objet' like 'Rappel%') like 'data:image/png;base64,%'
+  and (select x #> '{signature}' ? 'cachet' from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'objet' like 'Rappel%') = false,
+  'parent : signature et nom du chef d''établissement sur le courrier ; image non conforme (cachet) écartée');
 select (select x->>'id' from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'piece' = 'convocation.pdf') as c_piece \gset
 select pg_temp.verifier(convert_from(decode(public.parent_courrier_piece(:'sp_c', :'c_piece')->>'donnees', 'base64'), 'UTF8') like '\%PDF-%',
   'parent : pièce jointe PDF téléchargeable');

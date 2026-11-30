@@ -24,7 +24,7 @@ export default function FichesInternes() {
   return (
     <Routes>
       <Route index element={<Accueil />} />
-      <Route path=":campagne/matiere/:matiere" element={<FicheEnseignant />} />
+      <Route path=":campagne/matiere/:matiere/classe/:classe" element={<FicheEnseignant />} />
       <Route path=":campagne/departement/:departement" element={<FicheDepartement />} />
       <Route path=":campagne/etablissement" element={<FicheEtablissement />} />
       <Route path="voir/:id" element={<VoirFiche />} />
@@ -150,11 +150,11 @@ function Accueil() {
           </div>
           {c.fiches.length > 0 && <><h3 className="h6">{t("Mes fiches")}</h3>
             <div className="table-responsive"><table className="table table-sm align-middle mb-2 mes-fiches">
-              <thead className="table-light"><tr><th>{t("Matière")}</th><th>{t("Classes")}</th><th>{t("État")}</th><th /></tr></thead>
+              <thead className="table-light"><tr><th>{t("Classe")}</th><th>{t("Matière")}</th><th>{t("Élèves")}</th><th>{t("État")}</th><th /></tr></thead>
               <tbody>{c.fiches.map((f) => (
-                <tr key={f.matiere_id} data-matiere={f.matiere}><td>{f.matiere}</td><td>{f.classes}</td>
+                <tr key={`${f.matiere_id}-${f.classe_id}`} data-matiere={f.matiere} data-classe={f.classe}><td className="fw-semibold">{f.classe}</td><td>{f.matiere}</td><td>{f.effectif}</td>
                   <td><Statut s={f.fiche?.statut || "non_commencee"} />{f.fiche?.statut === "a_corriger" && <div className="small text-warning">{f.fiche.motif_retour}</div>}</td>
-                  <td className="text-end"><Link className={`btn btn-sm ${f.fiche?.statut === "publiee" ? "btn-outline-secondary" : "btn-primary"}`} to={`/fiches/${c.id}/matiere/${f.matiere_id}`}>
+                  <td className="text-end"><Link className={`btn btn-sm ${f.fiche?.statut === "publiee" ? "btn-outline-secondary" : "btn-primary"}`} to={`/fiches/${c.id}/matiere/${f.matiere_id}/classe/${f.classe_id}`}>
                     {f.fiche?.statut === "publiee" ? t("Voir") : f.fiche ? t("Continuer") : t("Remplir")}</Link></td></tr>))}</tbody>
             </table></div></>}
           {a.departements_animes.length > 0 && <div className="d-flex flex-wrap gap-2 mb-2">{a.departements_animes.map((d) => (
@@ -169,9 +169,9 @@ function Accueil() {
 // Fiche de l'enseignant (une matière, une ligne par classe, sous-disciplines facultatives)
 // ------------------------------------------------------------------------------------------------------
 function FicheEnseignant() {
-  const { campagne, matiere } = useParams()
+  const { campagne, matiere, classe } = useParams()
   const { profil, etablissement, logoUrl } = useSession()
-  const [f, erreurChargement, recharger] = useDonnees(() => rpc("fs_fiche_ouvrir", { p_campagne: campagne, p_matiere: matiere }), [campagne, matiere])
+  const [f, erreurChargement, recharger] = useDonnees(() => rpc("fs_fiche_ouvrir", { p_campagne: campagne, p_matiere: matiere, p_classe: classe }), [campagne, matiere, classe])
   const [d, setD] = useState(null), [erreur, setErreur] = useState(""), [info, setInfo] = useState(""), [occupe, setOccupe] = useState(false)
   useEffect(() => { if (f) setD(f.donnees) }, [f])
   const classes = useMemo(() => Object.fromEntries((f?.classes || []).map((c) => [c.classe_id, c])), [f])
@@ -217,7 +217,7 @@ function FicheEnseignant() {
   const destination = f.departement?.animateur ? t("à {v0}, animateur pédagogique ({v1})", { v0: f.departement.animateur, v1: f.departement.nom }) : t("à l'administration")
   const preparer = async () => ({ etablissement, logo: await logoImage(logoUrl), titre: t("FICHE DE SYNTHÈSE STATISTIQUE DE L'ENSEIGNANT"), campagne: f.campagne,
     colonne: t("Classes"), sections: [{ lignes }], observations: d.observations,
-    pied: { gauche: [`${t("Enseignant : ")}${f.enseignant}`, `${t("Matière : ")}${f.matiere}`], chef: "" }, nom: `${t("fiche-statistique")} ${f.matiere} T${f.campagne.trimestre} ${f.enseignant}` })
+    pied: { gauche: [`${t("Enseignant : ")}${f.enseignant}`, `${t("Matière : ")}${f.matiere}`, `${t("Classe : ")}${f.classe}`], chef: "" }, nom: `${t("fiche-statistique")} ${f.classe} ${f.matiere} T${f.campagne.trimestre} ${f.enseignant}` })
   return (
     <>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 no-print">
@@ -230,6 +230,7 @@ function FicheEnseignant() {
       <div className="card"><div className="card-body fiche-statistique" data-fiche={f.id}>
         <EnteteFiche titre={t("Fiche de synthèse statistique de l'enseignant")} campagne={f.campagne} />
         <div className="d-flex flex-wrap gap-3 small mb-2"><span>{t("Enseignant : ")}<strong>{f.enseignant || `${profil?.nom} ${profil?.prenom}`}</strong></span>
+          <span>{t("Classe : ")}<strong>{f.classe}</strong> ({t("{v0} élève(s)", { v0: f.classes?.[0]?.effectif ?? 0 })})</span>
           <span>{t("Matière : ")}<strong>{f.matiere}</strong></span>
           {f.departement && <span>{t("Département : ")}<strong>{f.departement.nom}</strong>{f.departement.animateur && ` (${t("animateur : {v0}", { v0: f.departement.animateur })})`}</span>}</div>
         {edition && sd.length > 0 && <div className="form-check form-switch mb-2 no-print">
@@ -296,9 +297,9 @@ function FicheDepartement() {
       {info && <div className="alert alert-success py-2 small">{info}</div>}
       <div className="card mb-3"><div className="card-header fw-semibold">{t("Fiches des enseignants ({v0} reçue(s) sur {v1})", { v0: recues, v1: s.attendues.length })}</div>
         <div className="table-responsive"><table className="table table-sm align-middle mb-0 suivi-departement">
-          <thead className="table-light"><tr><th>{t("Enseignant")}</th><th>{t("Matière")}</th><th>{t("Classes")}</th><th>{t("État")}</th><th /></tr></thead>
+          <thead className="table-light"><tr><th>{t("Enseignant")}</th><th>{t("Matière")}</th><th>{t("Classe")}</th><th>{t("État")}</th><th /></tr></thead>
           <tbody>{s.attendues.map((x) => (
-            <tr key={`${x.enseignant_id}-${x.matiere_id}`} data-enseignant={x.enseignant}><td>{x.enseignant}</td><td>{x.matiere}</td><td>{x.classes}</td>
+            <tr key={`${x.enseignant_id}-${x.matiere_id}-${x.classe_id}`} data-enseignant={x.enseignant} data-classe={x.classe}><td>{x.enseignant}</td><td>{x.matiere}</td><td>{x.classe}</td>
               <td><Statut s={x.fiche?.statut || "non_commencee"} />{x.fiche?.statut === "a_corriger" && <div className="small text-muted">{x.fiche.motif_retour}</div>}</td>
               <td className="text-end text-nowrap">{x.fiche?.statut === "publiee" && <>
                 <Link className="btn btn-sm btn-outline-secondary me-1" to={`/fiches/voir/${x.fiche.id}`}>{t("Voir")}</Link>
@@ -330,26 +331,30 @@ function FicheDepartement() {
 function FicheEtablissement() {
   const { campagne } = useParams()
   const { etablissement, logoUrl } = useSession()
-  const [s, erreurChargement, recharger] = useDonnees(() => rpc("fs_etablissement_suivi", { p_campagne: campagne }), [campagne])
+  const [section, setSection] = useState("")
+  const [s, erreurChargement, recharger] = useDonnees(() => rpc("fs_etablissement_suivi", { p_campagne: campagne, p_section: section || null }), [campagne, section])
   const [signatures] = useDonnees(() => import("../lib/signatures.js").then((m) => m.signaturesEnService()).catch(() => ({})), [])
   const [opts, setOpts] = useState({ signature: true, cachet: true }), [obs, setObs] = useState(null), [filtre, setFiltre] = useState("")
   const [erreur, setErreur] = useState(""), [info, setInfo] = useState(""), [occupe, setOccupe] = useState(false)
+  useEffect(() => { setObs(null) }, [section])
   useEffect(() => { if (s && obs === null) setObs(s.fiche?.donnees?.observations || "") }, [s, obs])
   if (!s) return <><Alerte>{erreurChargement}</Alerte>{!erreurChargement && <Chargement />}</>
+  const nomSection = s.section?.libelle
+  const titreFiche = nomSection ? t("Fiche de synthèse statistique — section {v0}", { v0: nomSection }) : t("Fiche de synthèse statistique de l'établissement")
   const sections = grouper(s.lignes_par_niveau, (l) => l.matiere).map(([m, ls]) => ({ titre: m,
     lignes: ls.map((l) => ({ ...l, libelle: l.niveau, detail: t("{v0} classe(s) · {v1} élève(s)", { v0: l.classes, v1: l.effectif ?? 0 }) })) }))
   const enseignants = s.enseignants.filter((e) => !filtre || (filtre === "attente" ? e.statut !== "publiee" : e.statut === filtre))
   const publiees = s.enseignants.filter((e) => e.statut === "publiee").length
   const avecSignature = opts.signature && signatures?.signature, avecCachet = opts.cachet && signatures?.cachet
   async function publier() {
-    if (!confirm(t("Publier la fiche de l'établissement ?"))) return
+    if (!confirm(nomSection ? t("Publier la fiche de la section {v0} ?", { v0: nomSection }) : t("Publier la fiche de l'établissement ?"))) return
     setErreur(""); setOccupe(true)
-    try { await rpc("fs_etablissement_publier", { p_campagne: campagne, p_options: { signature: !!avecSignature, cachet: !!avecCachet, observations: obs || "" } })
-      setInfo(t("Fiche de l'établissement publiée. Elle préremplit désormais la fiche à transmettre à la délégation (Délégation → Mes fiches statistiques).")); recharger() }
+    try { await rpc("fs_etablissement_publier", { p_campagne: campagne, p_options: { signature: !!avecSignature, cachet: !!avecCachet, observations: obs || "", section_id: section || null } })
+      setInfo(nomSection ? t("Fiche de la section {v0} publiée.", { v0: nomSection }) : t("Fiche de l'établissement publiée. Elle préremplit désormais la fiche à transmettre à la délégation (Délégation → Mes fiches statistiques).")); recharger() }
     catch (e) { setErreur(e.message) } finally { setOccupe(false) }
   }
-  const preparer = async () => ({ etablissement, logo: await logoImage(logoUrl), titre: t("FICHE DE SYNTHÈSE STATISTIQUE DE L'ÉTABLISSEMENT"), campagne: s.campagne,
-    colonne: t("Niveaux"), sections, observations: obs, nom: `${t("fiche-statistique-etablissement")} T${s.campagne.trimestre}`,
+  const preparer = async () => ({ etablissement, logo: await logoImage(logoUrl), titre: titreFiche.toUpperCase(), campagne: s.campagne,
+    colonne: t("Niveaux"), sections, observations: obs, nom: `${t("fiche-statistique-etablissement")} ${nomSection || ""} T${s.campagne.trimestre}`,
     pied: { gauche: [], chef: s.chef || "", signature: avecSignature ? signatures.signature : null, cachet: avecCachet ? signatures.cachet : null } })
   return (
     <>
@@ -358,6 +363,15 @@ function FicheEtablissement() {
         <div className="d-flex align-items-center gap-2">{s.fiche && <Statut s={s.fiche.statut} />}<Exports preparer={preparer} /></div>
       </div>
       <h1 className="h4">{t("Fiche de l'établissement — trimestre {v0}", { v0: s.campagne.trimestre })} <EtatCampagne e={s.campagne.etat} /></h1>
+      {s.sections.length > 0 && <div className="d-flex flex-wrap align-items-center gap-2 mb-3 no-print choix-section">
+        <span className="small fw-semibold">{t("Fiche :")}</span>
+        <div className="btn-group btn-group-sm" role="group" aria-label={t("Section")}>
+          <button type="button" className={`btn ${!section ? "btn-primary" : "btn-outline-primary"}`} onClick={() => setSection("")}>{t("Ensemble de l'établissement")}</button>
+          {s.sections.map((x) => <button key={x.id} type="button" data-section={x.libelle} className={`btn ${section === x.id ? "btn-primary" : "btn-outline-primary"}`} onClick={() => setSection(x.id)}>
+            {t("Section {v0}", { v0: x.libelle })}{x.fiche?.statut === "publiee" && " ✓"}</button>)}
+        </div>
+        <span className="small text-muted">{t("Chaque section (francophone, anglophone, technique…) a sa propre fiche ; les sections se règlent dans Paramètres → Sections.")}</span>
+      </div>}
       <Alerte onFermer={() => setErreur("")}>{erreur}</Alerte>
       {info && <div className="alert alert-success py-2 small">{info}</div>}
       <div className="row g-3 mb-3 no-print">
@@ -375,13 +389,13 @@ function FicheEtablissement() {
             <option value="">{t("Toutes")}</option><option value="attente">{t("Pas encore publiées")}</option><option value="publiee">{t("Publiées")}</option><option value="a_corriger">{t("À corriger")}</option></select></div>
           <div className="table-responsive" style={{ maxHeight: 320 }}><table className="table table-sm align-middle mb-0 suivi-enseignants">
             <tbody>{enseignants.map((e, k) => (
-              <tr key={k}><td>{e.enseignant}</td><td className="small">{e.matiere}</td><td><Statut s={e.statut} />
+              <tr key={k}><td>{e.enseignant}</td><td className="small">{e.matiere} · {e.classe}</td><td><Statut s={e.statut} />
                 {e.statut !== "publiee" && s.campagne.etat === "close" && <span className="badge text-bg-danger ms-1">{t("En retard")}</span>}</td>
                 <td className="text-end">{e.fiche_id && e.statut === "publiee" && <Link className="btn btn-sm btn-link" to={`/fiches/voir/${e.fiche_id}`}>{t("Voir")}</Link>}</td></tr>))}</tbody>
           </table></div></div></div>
       </div>
       <div className="card"><div className="card-body fiche-statistique fiche-etablissement">
-        <EnteteFiche titre={t("Fiche de synthèse statistique de l'établissement")} campagne={s.campagne} />
+        <EnteteFiche titre={titreFiche} campagne={s.campagne} />
         {sections.length ? <TableauFiche colonne={t("Niveaux")} sections={sections} /> : <p className="text-muted">{t("Aucune fiche reçue pour le moment (fiches de départements publiées, ou fiches des matières sans animateur).")}</p>}
         <label className="form-label small no-print" htmlFor="fe-obs">{t("Observations (facultatif)")}</label>
         <textarea id="fe-obs" className="form-control form-control-sm no-print mb-2" rows={2} maxLength={2000} value={obs || ""} onChange={(e) => setObs(e.target.value)} />
@@ -401,7 +415,7 @@ function FicheEtablissement() {
         </div>
         {signatures && (!signatures.signature || !signatures.cachet) && <div className="small text-muted mb-2">{t("Signature ou cachet non importé : ")}
           <Link to="/parametres/signatures">{t("Paramètres → Signature et cachet")}</Link></div>}
-        <button className="btn btn-success" disabled={occupe || !sections.length} onClick={publier}>{t("Publier la fiche de l'établissement")}</button>
+        <button className="btn btn-success" disabled={occupe || !sections.length} onClick={publier}>{nomSection ? t("Publier la fiche de la section {v0}", { v0: nomSection }) : t("Publier la fiche de l'établissement")}</button>
         {s.fiche?.publiee_le && <span className="small text-muted ms-2">{t("Dernière publication : {v0}", { v0: dateHeure(s.fiche.publiee_le) })}</span>}
         <div className="small text-muted mt-2">{t("Une fois publiée, elle préremplit la fiche à transmettre à la délégation départementale (menu Délégation → Mes fiches statistiques).")}</div>
       </div></div>

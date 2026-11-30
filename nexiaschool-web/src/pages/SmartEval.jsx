@@ -647,6 +647,9 @@ export function ResultatsEvaluation({ independant = false, base = "/smarteval" }
   const [corrige, setCorrige] = useState(false), [info, setInfo] = useState("")
   useEffect(() => { if (ev) rpc(independant ? "se_marquer_vu" : "smarteval_marquer_vu").then(signaler).catch(() => {}) }, [ev, independant])
   useEffect(() => { const f = () => recharger(); window.addEventListener("smarteval:recharger", f); return () => window.removeEventListener("smarteval:recharger", f) }, [recharger])
+  // évaluation ouverte : les nouvelles copies apparaissent d'elles-mêmes (actualisation toutes les 60 s)
+  const ouverte = ev?.statut === "ouverte"
+  useEffect(() => { if (!ouverte) return; const m = setInterval(() => recharger(), 60000); return () => clearInterval(m) }, [ouverte, recharger])
   const filtree = useMemo(() => (ev ? { ...ev, soumissions: ev.soumissions.filter((s) => !classe || (s.classe_id ?? s.classe) === classe) } : null), [ev, classe])
   const a = useMemo(() => (filtree ? analyserEvaluation(filtree) : null), [filtree])
   if (!ev) return <><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>

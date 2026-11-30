@@ -37,6 +37,15 @@ Décisions déjà prises avec l'utilisateur : périodes personnalisées (semestr
 | 3 | SmartEval gratuit : 3 évaluations, 50 soumissions par évaluation, accès à « IA et API » (MCP) | ✅ fait — migration 0061 (configuration 3 / 50, toujours réglable dans la Console) ; « IA et API » était déjà techniquement ouverte, désormais annoncée dans l'offre (Tarifs, accueil) ; tests SQL (3 publications puis refus, 50 réponses puis refus, clé IA + MCP en Découverte) |
 | 4 | Fiches statistiques internes : campagnes par trimestre, fiches des enseignants, animateur pédagogique rattaché à un département précis, synthèse du département, fiche de l'établissement par niveau, signature et cachet | ✅ fait — migration 0062 + page « Fiches statistiques » (menu de tout le personnel), Paramètres → Fiches statistiques et → Signature et cachet, Personnel → « Animateur pédagogique » + département, bulle de notification, PDF paysage et Excel au format du modèle, fiche DDES préremplie ; tests SQL, vitest et parcours navigateur (21 vérifications) |
 
+### Compléments demandés avant publication (30/11/2026)
+- ✅ Fiche statistique de l'enseignant : **une fiche par classe** (ex. 6e A, 6e B, 2nde C = 3 fiches).
+- ✅ Fiche de l'établissement **par section** (francophone, anglophone, technique… selon Paramètres → Sections), en plus de la fiche d'ensemble.
+- ✅ Courriers aux parents : **signature et cachet** du chef d'établissement apposés automatiquement (migration 0064).
+- ✅ **Audit SmartEval** (migration 0063) : copies chronométrées perdues si une question obligatoire restait vide (corrigé) ; une tentative
+  en erreur bloquait le lot horaire (corrigé) ; copies chronométrées visibles dès l'ouverture des résultats ; envoi répété après coupure
+  réseau = accusé d'origine ; homonymes distingués par le matricule ; côté élève, avertissement « PAS encore envoyé » et confirmation
+  avant de quitter ; résultats actualisés toutes les 60 s.
+
 ## Autres tâches en attente (hors programme du jour)
 - #80 Audit avancé + corrections (largement fait : advisors Supabase revus).
 - #81 Durcissement sécurité **légal** (dépôt public, HSTS/CSP, WAF et anti-bot Cloudflare, RLS). Jamais de virus ni de contre-attaque ; refus déjà expliqué à l'utilisateur.

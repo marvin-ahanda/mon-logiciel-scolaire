@@ -381,6 +381,12 @@ function CourriersEcoleParent({ liste, recharger, quitter }) {
             <div className="mt-2">
               <div className="small text-muted mb-1">{t("Réf. {v0}", { v0: c.reference })}</div>
               <div className="border rounded p-2 mb-2" style={{ whiteSpace: "pre-wrap" }}>{c.corps}</div>
+              {c.signature && <div className="d-flex justify-content-end mb-2 signature-courrier"><div className="text-center small">
+                <div className="fw-semibold">{c.signature.qualite || t("Le Chef d'établissement")}</div>
+                <div className="d-flex justify-content-center align-items-center gap-2 my-1">
+                  {c.signature.cachet && <img src={c.signature.cachet} alt={t("Cachet de l'établissement")} style={{ maxHeight: 80 }} />}
+                  {c.signature.signature && <img src={c.signature.signature} alt={t("Signature du chef d'établissement")} style={{ maxHeight: 60 }} />}</div>
+                {c.signature.nom && <div>{c.signature.nom}</div>}</div></div>}
               {c.piece && <button type="button" className="btn btn-sm btn-outline-primary mb-2 me-2" disabled={enCours} onClick={() => telechargerPiece(c)}>📎 {t("Télécharger la pièce jointe ({v0})", { v0: c.piece })}</button>}
               {c.confirmation !== false && (c.accuse_le
                 ? <p className="small text-success">{t("Vous avez accusé réception le {v0}.", { v0: dateHeure(c.accuse_le) })}</p>

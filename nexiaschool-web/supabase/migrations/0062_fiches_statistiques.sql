@@ -1,9 +1,10 @@
 -- 0062 — Fiches statistiques internes (taux de couverture des programmes et des heures, assiduité), par trimestre.
 --
 -- Circuit : campagne ouverte par l'administration (trimestre, ouverture, clôture)
---   → fiche de l'enseignant (une par matière enseignée, une ligne par classe, sous-disciplines facultatives)
+--   → fiche de l'enseignant (une par classe et par matière enseignée, sous-disciplines facultatives)
 --   → fiche du département, compilée par l'animateur pédagogique du département (ex. « Français »)
---   → fiche de l'établissement, compilée par l'administration (une ligne par niveau et par discipline)
+--   → fiche de l'établissement, compilée par l'administration (une ligne par niveau et par discipline),
+--     pour l'ensemble de l'établissement ou séparément par section (francophone, anglophone, technique…)
 --   → préremplissage de la fiche de synthèse transmise à la délégation (DDES), logique existante (0055/0057).
 -- Principes :
 --   * l'animateur pédagogique est un membre du personnel (quel que soit son rôle) rattaché à un département précis ;
@@ -53,6 +54,8 @@ create table if not exists public.fs_fiches (
   niveau text not null check (niveau in ('enseignant', 'departement', 'etablissement')),
   enseignant_id uuid references public.personnels (id) on delete cascade,
   matiere_id uuid references public.matieres (id) on delete cascade,
+  classe_id uuid references public.classes (id) on delete cascade,
+  section_id uuid references public.sections (id) on delete cascade,
   departement_id uuid references public.fs_departements (id) on delete cascade,
   statut text not null default 'brouillon' check (statut in ('brouillon', 'terminee', 'publiee', 'a_corriger')),
   destinataire text check (destinataire in ('animateur', 'administration')),
@@ -63,9 +66,9 @@ create table if not exists public.fs_fiches (
   maj_le timestamptz not null default now(),
   maj_par uuid
 );
-create unique index if not exists fs_fiche_enseignant on public.fs_fiches (campagne_id, enseignant_id, matiere_id) where niveau = 'enseignant';
+create unique index if not exists fs_fiche_enseignant on public.fs_fiches (campagne_id, enseignant_id, matiere_id, classe_id) where niveau = 'enseignant';
 create unique index if not exists fs_fiche_departement on public.fs_fiches (campagne_id, departement_id) where niveau = 'departement';
-create unique index if not exists fs_fiche_etablissement on public.fs_fiches (campagne_id) where niveau = 'etablissement';
+create unique index if not exists fs_fiche_etablissement on public.fs_fiches (campagne_id, coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)) where niveau = 'etablissement';
 
 create table if not exists public.fs_historique (
   id bigint generated always as identity primary key,
@@ -156,14 +159,15 @@ language sql stable security definer set search_path = '' as $$
     'etat', case when public._aujourdhui() < c.ouverture then 'programmee' when public._aujourdhui() <= c.cloture then 'ouverte' else 'close' end)
 $$;
 
-/** Classes enseignées par un enseignant dans une matière, avec effectif (exercice de la campagne). */
-create or replace function public._fs_classes(p_exercice uuid, p_enseignant uuid, p_matiere uuid) returns jsonb
+/** Classe(s) enseignée(s) par un enseignant dans une matière, avec effectif et section (exercice de la campagne). */
+create or replace function public._fs_classes(p_exercice uuid, p_enseignant uuid, p_matiere uuid, p_classe uuid default null) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('classe_id', c.id, 'classe', c.libelle, 'niveau', coalesce(nullif(btrim(c.niveau), ''), c.libelle),
+           'section_id', c.section_id, 'section', (select s.libelle from public.sections s where s.id = c.section_id),
            'effectif', (select count(*) from public.inscriptions i where i.classe_id = c.id and i.exercice_id = p_exercice))
            order by c.ordre, c.libelle), '[]'::jsonb)
     from public.attributions a join public.classes c on c.id = a.classe_id
-   where a.exercice_id = p_exercice and a.enseignant_id = p_enseignant and a.matiere_id = p_matiere
+   where a.exercice_id = p_exercice and a.enseignant_id = p_enseignant and a.matiere_id = p_matiere and (p_classe is null or c.id = p_classe)
 $$;
 
 /** Heures d'absence relevées à l'appel pour une classe pendant le trimestre (toutes matières) : aide à la saisie. */
@@ -196,6 +200,7 @@ begin
     if cle = any (vus) then raise exception 'Ligne en double : % — %.', cl ->> 'classe', coalesce(nullif(btrim(e ->> 'sous_discipline'), ''), 'ensemble de la matière') using errcode = 'P0001'; end if;
     vus := vus || cle;
     o := jsonb_build_object('classe_id', cl ->> 'classe_id', 'classe', cl ->> 'classe', 'niveau', cl ->> 'niveau', 'effectif', (cl ->> 'effectif')::int,
+                            'section_id', cl ->> 'section_id', 'section', cl ->> 'section',
                             'sous_discipline', left(btrim(coalesce(e ->> 'sous_discipline', '')), 100));
     foreach k in array public._fs_champs() loop
       v := case when jsonb_typeof(e -> k) = 'number' then (e ->> k)::numeric end;
@@ -386,6 +391,8 @@ language sql stable security definer set search_path = '' as $$
     'campagne', (select public._fs_campagne_json(c) from public.fs_campagnes c where c.id = f.campagne_id),
     'enseignant_id', f.enseignant_id, 'enseignant', (select public._libelle(p.nom, p.prenom) from public.personnels p where p.id = f.enseignant_id),
     'matiere_id', f.matiere_id, 'matiere', (select m.libelle from public.matieres m where m.id = f.matiere_id),
+    'classe_id', f.classe_id, 'classe', (select c.libelle from public.classes c where c.id = f.classe_id),
+    'section_id', f.section_id, 'section', (select x.libelle from public.sections x where x.id = f.section_id),
     'departement_id', f.departement_id, 'departement', (select d.nom from public.fs_departements d where d.id = f.departement_id),
     'historique', (select coalesce(jsonb_agg(jsonb_build_object('de', h.de, 'a', h.a, 'motif', h.motif, 'le', h.le,
                      'par', (select public._libelle(p.nom, p.prenom) from public.personnels p where p.id = h.par)) order by h.le), '[]'::jsonb)
@@ -403,30 +410,32 @@ begin
     'departements_animes', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'nom', d.nom) order by d.nom), '[]'::jsonb)
                             from public.fs_departements d where d.etablissement_id = moi.etablissement_id and d.animateur_id = moi.id),
     'campagnes', (select coalesce(jsonb_agg(public._fs_campagne_json(c) || jsonb_build_object('fiches', (
-        select coalesce(jsonb_agg(jsonb_build_object('matiere_id', m.id, 'matiere', m.libelle,
-                 'classes', (select count(*) from public.attributions a2 where a2.exercice_id = c.exercice_id and a2.enseignant_id = moi.id and a2.matiere_id = m.id),
+        select coalesce(jsonb_agg(jsonb_build_object('matiere_id', m.id, 'matiere', m.libelle, 'classe_id', cl.id, 'classe', cl.libelle,
+                 'effectif', (select count(*) from public.inscriptions i where i.classe_id = cl.id and i.exercice_id = c.exercice_id),
                  'fiche', (select jsonb_build_object('id', f.id, 'statut', f.statut, 'destinataire', f.destinataire, 'motif_retour', f.motif_retour, 'maj_le', f.maj_le)
-                             from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = moi.id and f.matiere_id = m.id))
-                 order by m.libelle), '[]'::jsonb)
-          from public.matieres m where exists (select 1 from public.attributions a where a.exercice_id = c.exercice_id and a.enseignant_id = moi.id and a.matiere_id = m.id)))
+                             from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = moi.id and f.matiere_id = m.id and f.classe_id = cl.id))
+                 order by m.libelle, cl.ordre, cl.libelle), '[]'::jsonb)
+          from public.attributions a join public.matieres m on m.id = a.matiere_id join public.classes cl on cl.id = a.classe_id
+         where a.exercice_id = c.exercice_id and a.enseignant_id = moi.id))
         order by c.trimestre desc), '[]'::jsonb)
       from public.fs_campagnes c where c.etablissement_id = moi.etablissement_id and c.exercice_id = v_ex and public._aujourdhui() >= c.ouverture));
 end $$;
 
-/** Ouvre la fiche d'une matière pour une campagne (créée au premier accès, préremplie et cumulée sur le trimestre précédent). */
-create or replace function public.fs_fiche_ouvrir(p_campagne uuid, p_matiere uuid) returns jsonb
+/** Ouvre la fiche d'une classe et d'une matière pour une campagne (créée au premier accès, préremplie et cumulée sur le trimestre précédent). */
+create or replace function public.fs_fiche_ouvrir(p_campagne uuid, p_matiere uuid, p_classe uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare moi public.personnels := public._fs_moi(); c public.fs_campagnes := public._fs_campagne(p_campagne, moi.etablissement_id);
         f public.fs_fiches; v_classes jsonb; v_prec jsonb; v_lignes jsonb := '[]'::jsonb; cl jsonb; p jsonb; k text; o jsonb;
 begin
   if public._aujourdhui() < c.ouverture then raise exception 'La campagne n''est pas encore ouverte.' using errcode = 'P0001'; end if;
-  v_classes := public._fs_classes(c.exercice_id, moi.id, p_matiere);
-  if jsonb_array_length(v_classes) = 0 then raise exception 'Vous n''enseignez pas cette matière cette année.' using errcode = '42501'; end if;
-  select * into f from public.fs_fiches where campagne_id = c.id and niveau = 'enseignant' and enseignant_id = moi.id and matiere_id = p_matiere;
+  v_classes := public._fs_classes(c.exercice_id, moi.id, p_matiere, p_classe);
+  if jsonb_array_length(v_classes) = 0 then raise exception 'Vous n''enseignez pas cette matière dans cette classe cette année.' using errcode = '42501'; end if;
+  select * into f from public.fs_fiches where campagne_id = c.id and niveau = 'enseignant' and enseignant_id = moi.id and matiere_id = p_matiere and classe_id = p_classe;
   if f.id is null then
     -- valeurs cumulées : reprise de la fiche du trimestre précédent (même enseignant, même matière)
     select pf.donnees -> 'lignes' into v_prec from public.fs_fiches pf join public.fs_campagnes pc on pc.id = pf.campagne_id
      where pc.exercice_id = c.exercice_id and pc.trimestre < c.trimestre and pf.niveau = 'enseignant' and pf.enseignant_id = moi.id and pf.matiere_id = p_matiere
+       and pf.classe_id = p_classe
      order by pc.trimestre desc limit 1;
     if v_prec is not null and jsonb_array_length(v_prec) > 0 then
       for p in select value from jsonb_array_elements(v_prec) loop
@@ -440,13 +449,13 @@ begin
         v_lignes := v_lignes || jsonb_build_array(o);
       end if;
     end loop;
-    insert into public.fs_fiches (etablissement_id, campagne_id, niveau, enseignant_id, matiere_id, donnees, maj_par)
-    values (moi.etablissement_id, c.id, 'enseignant', moi.id, p_matiere,
+    insert into public.fs_fiches (etablissement_id, campagne_id, niveau, enseignant_id, matiere_id, classe_id, section_id, donnees, maj_par)
+    values (moi.etablissement_id, c.id, 'enseignant', moi.id, p_matiere, p_classe, (select section_id from public.classes where id = p_classe),
             public._fs_nettoyer(jsonb_build_object('lignes', v_lignes, 'sous_disciplines',
               exists (select 1 from jsonb_array_elements(v_lignes) x where coalesce(x ->> 'sous_discipline', '') <> '')), v_classes), moi.id)
     on conflict do nothing returning * into f;
     if f.id is null then
-      select * into f from public.fs_fiches where campagne_id = c.id and niveau = 'enseignant' and enseignant_id = moi.id and matiere_id = p_matiere;
+      select * into f from public.fs_fiches where campagne_id = c.id and niveau = 'enseignant' and enseignant_id = moi.id and matiere_id = p_matiere and classe_id = p_classe;
     else
       perform public._fs_historiser(f.id, null, 'brouillon', case when v_prec is not null then 'Création (valeurs du trimestre précédent reprises)' else 'Création' end);
     end if;
@@ -476,7 +485,7 @@ declare f public.fs_fiches := public._fs_ma_fiche(p_fiche); c public.fs_campagne
 begin
   if f.statut = 'publiee' then raise exception 'Fiche déjà publiée : elle ne peut plus être modifiée (l''animateur peut vous la renvoyer pour correction).' using errcode = 'P0001'; end if;
   select * into c from public.fs_campagnes where id = f.campagne_id;
-  v := public._fs_nettoyer(p_donnees, public._fs_classes(c.exercice_id, f.enseignant_id, f.matiere_id));
+  v := public._fs_nettoyer(p_donnees, public._fs_classes(c.exercice_id, f.enseignant_id, f.matiere_id, f.classe_id));
   if p_terminer then perform public._fs_controler(v); end if;
   v_statut := case when p_terminer then 'terminee' when f.statut = 'a_corriger' then 'a_corriger' else 'brouillon' end;
   update public.fs_fiches set donnees = v, statut = v_statut, maj_le = now(), maj_par = auth.uid() where id = f.id returning * into f;
@@ -539,14 +548,15 @@ begin
   if d.id is null or not public._fs_peut_animer(d.id) then raise exception 'Réservé à l''animateur pédagogique du département.' using errcode = '42501'; end if;
   return jsonb_build_object('campagne', public._fs_campagne_json(c), 'departement', jsonb_build_object('id', d.id, 'nom', d.nom,
       'animateur', (select public._libelle(p.nom, p.prenom) from public.personnels p where p.id = d.animateur_id)),
-    'attendues', (select coalesce(jsonb_agg(jsonb_build_object('enseignant_id', x.enseignant_id, 'enseignant', public._libelle(p.nom, p.prenom),
-                    'matiere_id', x.matiere_id, 'matiere', m.libelle, 'classes', x.n,
+    'attendues', (select coalesce(jsonb_agg(jsonb_build_object('enseignant_id', a.enseignant_id, 'enseignant', public._libelle(p.nom, p.prenom),
+                    'matiere_id', a.matiere_id, 'matiere', m.libelle, 'classe_id', cl.id, 'classe', cl.libelle,
                     'fiche', (select jsonb_build_object('id', f.id, 'statut', f.statut, 'publiee_le', f.publiee_le, 'motif_retour', f.motif_retour, 'destinataire', f.destinataire)
-                                from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = x.enseignant_id and f.matiere_id = x.matiere_id))
-                    order by m.libelle, p.nom), '[]'::jsonb)
-                  from (select a.enseignant_id, a.matiere_id, count(*) n from public.attributions a
-                         where a.exercice_id = c.exercice_id and a.matiere_id = any (d.matieres) and a.enseignant_id is not null group by 1, 2) x
-                  join public.personnels p on p.id = x.enseignant_id join public.matieres m on m.id = x.matiere_id),
+                                from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = a.enseignant_id
+                                 and f.matiere_id = a.matiere_id and f.classe_id = a.classe_id))
+                    order by m.libelle, p.nom, cl.ordre, cl.libelle), '[]'::jsonb)
+                  from public.attributions a join public.personnels p on p.id = a.enseignant_id join public.matieres m on m.id = a.matiere_id
+                  join public.classes cl on cl.id = a.classe_id
+                 where a.exercice_id = c.exercice_id and a.matiere_id = any (d.matieres)),
     'lignes', public._fs_lignes_departement(c.id, d.id),
     'fiche', (select jsonb_build_object('id', f.id, 'statut', f.statut, 'publiee_le', f.publiee_le, 'donnees', f.donnees)
                 from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'departement' and f.departement_id = d.id));
@@ -588,11 +598,11 @@ begin
   if d.id is null or not public._fs_peut_animer(d.id) then raise exception 'Réservé à l''animateur pédagogique du département.' using errcode = '42501'; end if;
   v_lignes := public._fs_lignes_departement(c.id, d.id);
   if jsonb_array_length(v_lignes) = 0 then raise exception 'Aucune fiche d''enseignant publiée : rien à compiler.' using errcode = 'P0001'; end if;
-  select coalesce(jsonb_agg(jsonb_build_object('enseignant', public._libelle(p.nom, p.prenom), 'matiere', m.libelle) order by m.libelle, p.nom), '[]'::jsonb) into v_manq
-    from (select distinct a.enseignant_id, a.matiere_id from public.attributions a where a.exercice_id = c.exercice_id and a.matiere_id = any (d.matieres) and a.enseignant_id is not null) x
-    join public.personnels p on p.id = x.enseignant_id join public.matieres m on m.id = x.matiere_id
-   where not exists (select 1 from public.fs_fiches f2 where f2.campagne_id = c.id and f2.niveau = 'enseignant' and f2.enseignant_id = x.enseignant_id
-                       and f2.matiere_id = x.matiere_id and f2.statut = 'publiee');
+  select coalesce(jsonb_agg(jsonb_build_object('enseignant', public._libelle(p.nom, p.prenom), 'matiere', m.libelle, 'classe', cl.libelle) order by m.libelle, p.nom, cl.libelle), '[]'::jsonb) into v_manq
+    from public.attributions x join public.personnels p on p.id = x.enseignant_id join public.matieres m on m.id = x.matiere_id join public.classes cl on cl.id = x.classe_id
+   where x.exercice_id = c.exercice_id and x.matiere_id = any (d.matieres)
+     and not exists (select 1 from public.fs_fiches f2 where f2.campagne_id = c.id and f2.niveau = 'enseignant' and f2.enseignant_id = x.enseignant_id
+                       and f2.matiere_id = x.matiere_id and f2.classe_id = x.classe_id and f2.statut = 'publiee');
   select statut into v_de from public.fs_fiches where campagne_id = c.id and niveau = 'departement' and departement_id = d.id;
   insert into public.fs_fiches (etablissement_id, campagne_id, niveau, departement_id, statut, destinataire, donnees, publiee_le, publiee_par, maj_par)
   values (moi.etablissement_id, c.id, 'departement', d.id, 'publiee', 'administration',
@@ -610,9 +620,9 @@ end $$;
 -- 7. Administration : suivi général, fiche de l'établissement (une ligne par niveau et par discipline)
 -- ---------------------------------------------------------------------------------------------------------
 /** Lignes reçues par l'administration : fiches de départements publiées + fiches d'enseignants envoyées directement. */
-create or replace function public._fs_lignes_etablissement(p_campagne uuid) returns jsonb
+create or replace function public._fs_lignes_etablissement(p_campagne uuid, p_section uuid default null) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select coalesce(jsonb_agg(l order by l ->> 'matiere', l ->> 'niveau'), '[]'::jsonb) from (
+  select coalesce(jsonb_agg(l order by l ->> 'matiere', l ->> 'niveau') filter (where p_section is null or l ->> 'section_id' = p_section::text), '[]'::jsonb) from (
     select l from public.fs_fiches f, jsonb_array_elements(f.donnees -> 'lignes') l
      where f.campagne_id = p_campagne and f.niveau = 'departement' and f.statut = 'publiee'
     union all
@@ -642,48 +652,62 @@ language sql stable security definer set search_path = '' as $$
           from g) t
 $$;
 
-create or replace function public.fs_etablissement_suivi(p_campagne uuid) returns jsonb
+/** Suivi de l'administration et fiche de l'établissement : ensemble (p_section null) ou une section (francophone, anglophone, technique…). */
+create or replace function public.fs_etablissement_suivi(p_campagne uuid, p_section uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare v_etab uuid := public._exiger_admin(); c public.fs_campagnes := public._fs_campagne(p_campagne, v_etab); v_lignes jsonb;
 begin
-  v_lignes := public._fs_lignes_etablissement(c.id);
+  if p_section is not null and not exists (select 1 from public.sections where id = p_section and etablissement_id = v_etab) then
+    raise exception 'Section introuvable.' using errcode = 'P0001'; end if;
+  v_lignes := public._fs_lignes_etablissement(c.id, p_section);
   return jsonb_build_object('campagne', public._fs_campagne_json(c),
+    'section', (select jsonb_build_object('id', x.id, 'libelle', x.libelle) from public.sections x where x.id = p_section),
+    'sections', (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'libelle', x.libelle,
+                   'fiche', (select jsonb_build_object('statut', f.statut, 'publiee_le', f.publiee_le) from public.fs_fiches f
+                               where f.campagne_id = c.id and f.niveau = 'etablissement' and f.section_id = x.id)) order by x.ordre, x.libelle), '[]'::jsonb)
+                 from public.sections x where x.etablissement_id = v_etab
+                   and exists (select 1 from public.classes cl where cl.section_id = x.id)),
     'departements', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'nom', d.nom,
         'animateur', (select public._libelle(p.nom, p.prenom) from public.personnels p where p.id = d.animateur_id),
         'fiche', (select jsonb_build_object('id', f.id, 'statut', f.statut, 'publiee_le', f.publiee_le, 'manquantes', f.donnees -> 'manquantes')
                     from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'departement' and f.departement_id = d.id)) order by d.nom), '[]'::jsonb)
       from public.fs_departements d where d.etablissement_id = v_etab and cardinality(d.matieres) > 0),
-    'enseignants', (select coalesce(jsonb_agg(jsonb_build_object('enseignant', public._libelle(p.nom, p.prenom), 'matiere', m.libelle,
+    'enseignants', (select coalesce(jsonb_agg(jsonb_build_object('enseignant', public._libelle(p.nom, p.prenom), 'matiere', m.libelle, 'classe', cl.libelle,
         'departement', (public._fs_departement_de(m.id)).nom,
-        'statut', coalesce((select f.statut from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = x.enseignant_id
-                              and f.matiere_id = x.matiere_id), 'non_commencee'),
-        'fiche_id', (select f.id from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = x.enseignant_id
-                       and f.matiere_id = x.matiere_id)) order by p.nom, m.libelle), '[]'::jsonb)
-      from (select distinct a.enseignant_id, a.matiere_id from public.attributions a where a.exercice_id = c.exercice_id and a.enseignant_id is not null) x
-      join public.personnels p on p.id = x.enseignant_id join public.matieres m on m.id = x.matiere_id),
+        'statut', coalesce((select f.statut from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = a.enseignant_id
+                              and f.matiere_id = a.matiere_id and f.classe_id = a.classe_id), 'non_commencee'),
+        'fiche_id', (select f.id from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = a.enseignant_id
+                       and f.matiere_id = a.matiere_id and f.classe_id = a.classe_id)) order by p.nom, m.libelle, cl.ordre, cl.libelle), '[]'::jsonb)
+      from public.attributions a join public.personnels p on p.id = a.enseignant_id join public.matieres m on m.id = a.matiere_id join public.classes cl on cl.id = a.classe_id
+     where a.exercice_id = c.exercice_id and (p_section is null or cl.section_id = p_section)),
     'lignes_par_niveau', public._fs_agreger(v_lignes),
     'fiche', (select jsonb_build_object('id', f.id, 'statut', f.statut, 'publiee_le', f.publiee_le, 'donnees', f.donnees)
-                from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'etablissement'),
+                from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'etablissement' and f.section_id is not distinct from p_section),
     'chef', (select nom_chef from public.etablissements where id = v_etab));
 end $$;
 
-/** Publication de la fiche de l'établissement (instantané) : signature du chef d'établissement, cachet facultatifs. */
+/** Publication de la fiche de l'établissement ou d'une section (instantané) : signature du chef d'établissement, cachet facultatifs. */
 create or replace function public.fs_etablissement_publier(p_campagne uuid, p_options jsonb default '{}'::jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare v_etab uuid := public._exiger_admin(); c public.fs_campagnes := public._fs_campagne(p_campagne, v_etab); v_lignes jsonb; f public.fs_fiches; v_de text;
+        v_section uuid;
 begin
-  v_lignes := public._fs_agreger(public._fs_lignes_etablissement(c.id));
+  begin v_section := nullif(p_options ->> 'section_id', '')::uuid; exception when others then v_section := null; end;
+  if v_section is not null and not exists (select 1 from public.sections where id = v_section and etablissement_id = v_etab) then
+    raise exception 'Section introuvable.' using errcode = 'P0001'; end if;
+  v_lignes := public._fs_agreger(public._fs_lignes_etablissement(c.id, v_section));
   if jsonb_array_length(v_lignes) = 0 then raise exception 'Aucune fiche reçue : rien à compiler.' using errcode = 'P0001'; end if;
-  select statut into v_de from public.fs_fiches where campagne_id = c.id and niveau = 'etablissement';
-  insert into public.fs_fiches (etablissement_id, campagne_id, niveau, statut, destinataire, donnees, publiee_le, publiee_par, maj_par)
-  values (v_etab, c.id, 'etablissement', 'publiee', 'administration',
+  select statut into v_de from public.fs_fiches where campagne_id = c.id and niveau = 'etablissement' and section_id is not distinct from v_section;
+  insert into public.fs_fiches (etablissement_id, campagne_id, niveau, section_id, statut, destinataire, donnees, publiee_le, publiee_par, maj_par)
+  values (v_etab, c.id, 'etablissement', v_section, 'publiee', 'administration',
           jsonb_build_object('lignes', v_lignes, 'observations', left(btrim(coalesce(p_options ->> 'observations', '')), 2000),
                              'signature', coalesce((p_options ->> 'signature')::boolean, false), 'cachet', coalesce((p_options ->> 'cachet')::boolean, false),
+                             'section', (select libelle from public.sections where id = v_section),
                              'chef', (select nom_chef from public.etablissements where id = v_etab)), now(), auth.uid(), auth.uid())
-  on conflict (campagne_id) where niveau = 'etablissement'
+  on conflict (campagne_id, coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)) where niveau = 'etablissement'
   do update set donnees = excluded.donnees, statut = 'publiee', publiee_le = now(), publiee_par = auth.uid(), maj_le = now(), maj_par = auth.uid()
   returning * into f;
-  perform public._fs_historiser(f.id, v_de, 'publiee', 'Fiche de l''établissement publiée');
+  perform public._fs_historiser(f.id, v_de, 'publiee', 'Fiche ' || coalesce('de la section ' || (f.donnees ->> 'section'), 'de l''établissement') || ' publiée');
   return public._fs_fiche_json(f);
 end $$;
 
@@ -701,14 +725,16 @@ begin
      where c.etablissement_id = moi.etablissement_id and c.exercice_id = v_ex and public._aujourdhui() between c.ouverture and c.cloture
        and exists (select 1 from public.attributions a where a.exercice_id = c.exercice_id and a.enseignant_id = moi.id
                      and not exists (select 1 from public.fs_fiches f where f.campagne_id = c.id and f.niveau = 'enseignant' and f.enseignant_id = moi.id
-                                       and f.matiere_id = a.matiere_id and f.statut = 'publiee'))), '[]'::jsonb);
+                                       and f.matiere_id = a.matiere_id and f.classe_id = a.classe_id and f.statut = 'publiee'))), '[]'::jsonb);
   -- enseignant : fiche renvoyée pour correction
   v := v || coalesce((select jsonb_agg(jsonb_build_object('cle', 'retour:' || f.id || ':' || extract(epoch from f.maj_le)::bigint, 'type', 'retour', 'campagne_id', f.campagne_id,
-            'message', format('Fiche statistique de %s renvoyée pour correction : %s', (select libelle from public.matieres where id = f.matiere_id), f.motif_retour)))
+            'message', format('Fiche statistique de %s (%s) renvoyée pour correction : %s', (select libelle from public.matieres where id = f.matiere_id),
+                              (select libelle from public.classes where id = f.classe_id), f.motif_retour)))
       from public.fs_fiches f where f.enseignant_id = moi.id and f.niveau = 'enseignant' and f.statut = 'a_corriger'), '[]'::jsonb);
   -- animateur : fiches reçues
   v := v || coalesce((select jsonb_agg(jsonb_build_object('cle', 'recue:' || f.id || ':' || extract(epoch from f.publiee_le)::bigint, 'type', 'recue', 'campagne_id', f.campagne_id,
-            'departement_id', d.id, 'message', format('Fiche statistique reçue : %s (%s)', public._libelle(p.nom, p.prenom), (select libelle from public.matieres where id = f.matiere_id))))
+            'departement_id', d.id, 'message', format('Fiche statistique reçue : %s (%s, %s)', public._libelle(p.nom, p.prenom), (select libelle from public.matieres where id = f.matiere_id),
+                                                       (select libelle from public.classes where id = f.classe_id))))
       from public.fs_fiches f join public.fs_departements d on d.id = f.departement_id join public.personnels p on p.id = f.enseignant_id
      where d.animateur_id = moi.id and f.niveau = 'enseignant' and f.statut = 'publiee' and f.destinataire = 'animateur'), '[]'::jsonb);
   -- administration : fiches de départements (et fiches envoyées directement) reçues
@@ -749,7 +775,8 @@ declare base jsonb := public._inst_preremplir_base(p_etab, p_exercice, p_periode
 begin
   if p_periode !~ '^t[1-3]$' then return base; end if;
   select f2.* into f from public.fs_fiches f2 join public.fs_campagnes c on c.id = f2.campagne_id join public.exercices e on e.id = c.exercice_id
-   where f2.etablissement_id = p_etab and f2.niveau = 'etablissement' and f2.statut = 'publiee' and e.libelle = p_exercice and c.trimestre = substr(p_periode, 2, 1)::smallint;
+   where f2.etablissement_id = p_etab and f2.niveau = 'etablissement' and f2.section_id is null and f2.statut = 'publiee' and e.libelle = p_exercice
+     and c.trimestre = substr(p_periode, 2, 1)::smallint;
   if f.id is null then return base; end if;
   select coalesce(jsonb_agg(jsonb_build_object('classe', l ->> 'niveau', 'discipline', l ->> 'matiere', 'enseignant', '', 'source', 'auto',
            'prevues_t', l -> 'prevues_t', 'prevues_p', l -> 'prevues_p', 'faites_t', l -> 'faites_t', 'faites_p', l -> 'faites_p',
@@ -771,19 +798,19 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------------
 revoke execute on function public._fs_moi(), public._fs_exercice(uuid), public._fs_sous_disciplines(uuid), public._fs_initialiser(uuid),
   public._fs_departement_de(uuid), public._fs_historiser(uuid, text, text, text), public._fs_campagne(uuid, uuid), public._fs_campagne_json(public.fs_campagnes),
-  public._fs_classes(uuid, uuid, uuid), public._fs_appel(uuid, uuid, smallint), public._fs_champs(), public._fs_nettoyer(jsonb, jsonb), public._fs_controler(jsonb),
+  public._fs_classes(uuid, uuid, uuid, uuid), public._fs_appel(uuid, uuid, smallint), public._fs_champs(), public._fs_nettoyer(jsonb, jsonb), public._fs_controler(jsonb),
   public._fs_fiche_json(public.fs_fiches), public._fs_ma_fiche(uuid), public._fs_peut_animer(uuid), public._fs_lignes_departement(uuid, uuid),
-  public._fs_lignes_etablissement(uuid), public._fs_agreger(jsonb), public._inst_preremplir(uuid, text, text), public._inst_preremplir_base(uuid, text, text)
+  public._fs_lignes_etablissement(uuid, uuid), public._fs_agreger(jsonb), public._inst_preremplir(uuid, text, text), public._inst_preremplir_base(uuid, text, text)
   from public, anon, authenticated;
 revoke execute on function public.fs_parametres(), public.fs_departement_enregistrer(jsonb), public.fs_departement_supprimer(uuid),
   public.fs_animateur_definir(uuid, uuid[]), public.fs_animateur_de(uuid), public.fs_departements_liste(), public.fs_sous_disciplines_definir(uuid, text[]),
-  public.fs_campagne_enregistrer(int, date, date), public.fs_campagne_supprimer(uuid), public.fs_accueil(), public.fs_fiche_ouvrir(uuid, uuid),
+  public.fs_campagne_enregistrer(int, date, date), public.fs_campagne_supprimer(uuid), public.fs_accueil(), public.fs_fiche_ouvrir(uuid, uuid, uuid),
   public.fs_fiche_enregistrer(uuid, jsonb, boolean), public.fs_fiche_rouvrir(uuid), public.fs_fiche_publier(uuid), public.fs_fiche_lire(uuid),
   public.fs_departement_suivi(uuid, uuid), public.fs_fiche_renvoyer(uuid, text), public.fs_departement_publier(uuid, uuid, text),
-  public.fs_etablissement_suivi(uuid), public.fs_etablissement_publier(uuid, jsonb), public.fs_alertes(), public.fs_alertes_lues() from public, anon;
+  public.fs_etablissement_suivi(uuid, uuid), public.fs_etablissement_publier(uuid, jsonb), public.fs_alertes(), public.fs_alertes_lues() from public, anon;
 grant execute on function public.fs_parametres(), public.fs_departement_enregistrer(jsonb), public.fs_departement_supprimer(uuid),
   public.fs_animateur_definir(uuid, uuid[]), public.fs_animateur_de(uuid), public.fs_departements_liste(), public.fs_sous_disciplines_definir(uuid, text[]),
-  public.fs_campagne_enregistrer(int, date, date), public.fs_campagne_supprimer(uuid), public.fs_accueil(), public.fs_fiche_ouvrir(uuid, uuid),
+  public.fs_campagne_enregistrer(int, date, date), public.fs_campagne_supprimer(uuid), public.fs_accueil(), public.fs_fiche_ouvrir(uuid, uuid, uuid),
   public.fs_fiche_enregistrer(uuid, jsonb, boolean), public.fs_fiche_rouvrir(uuid), public.fs_fiche_publier(uuid), public.fs_fiche_lire(uuid),
   public.fs_departement_suivi(uuid, uuid), public.fs_fiche_renvoyer(uuid, text), public.fs_departement_publier(uuid, uuid, text),
-  public.fs_etablissement_suivi(uuid), public.fs_etablissement_publier(uuid, jsonb), public.fs_alertes(), public.fs_alertes_lues() to authenticated;
+  public.fs_etablissement_suivi(uuid, uuid), public.fs_etablissement_publier(uuid, jsonb), public.fs_alertes(), public.fs_alertes_lues() to authenticated;

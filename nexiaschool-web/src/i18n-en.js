@@ -5652,3 +5652,32 @@ Object.assign(EN, {
   "Matière : ": "Subject: ",
 })
 Object.assign(EN, { "Nom du chef d'établissement non renseigné : Paramètres → Établissement": "Principal's name not set: Settings → School" })
+
+// Fiches par classe et par section, signature des courriers, fiabilité SmartEval (0063-0064)
+Object.assign(EN, {
+  "Apposer automatiquement la signature et le cachet du chef d'établissement": "Automatically add the principal's signature and the school stamp",
+  "Chaque section (francophone, anglophone, technique…) a sa propre fiche ; les sections se règlent dans Paramètres → Sections.": "Each section (French-speaking, English-speaking, technical…) has its own sheet; sections are set in Settings → Sections.",
+  "Conservez ce numéro d'accusé (capture d'écran) : il prouve votre envoi.": "Keep this receipt number (screenshot): it proves your submission.",
+  "Ensemble de l'établissement": "Whole school",
+  "Fiche :": "Sheet:",
+  "Fiche : ": "Sheet: ",
+  "Fiche de la section {v0} publiée.": "Sheet of the {v0} section published.",
+  "Fiche de synthèse statistique — section {v0}": "Statistical summary sheet — {v0} section",
+  "Publier la fiche de la section {v0}": "Publish the {v0} section sheet",
+  "Publier la fiche de la section {v0} ?": "Publish the {v0} section sheet?",
+  "Section {v0}": "{v0} section",
+  "Terminer et vérifier": "Finish and check",
+  "Vos réponses restent gardées sur cet appareil : réessayez.": "Your answers are kept on this device: try again.",
+  "Votre formulaire N'A PAS été envoyé.": "Your form has NOT been sent.",
+  "Votre formulaire avait déjà bien été reçu : rien n'a été envoyé en double.": "Your form had already been received: nothing was sent twice.",
+  "Votre formulaire n'est PAS encore envoyé : vérifiez vos réponses puis cliquez sur « Envoyer mon formulaire » en bas de la page. Vous recevrez un accusé de réception.": "Your form has NOT been sent yet: check your answers then click “Send my form” at the bottom of the page. You will receive a receipt.",
+  "aucun importé (Paramètres → Signature et cachet)": "none uploaded (Settings → Signature and stamp)",
+  "Étape suivante : vérification, puis « Envoyer mon formulaire ».": "Next step: check, then “Send my form”.",
+  "Classe :": "Class:",
+  "Classe : ": "Class: ",
+  "Élèves": "Students",
+  "Cachet de l'établissement": "School stamp",
+  "Signature du chef d'établissement": "Principal's signature",
+})
+EN.__modeles.push([/^Vous avez déjà envoyé votre formulaire pour cette évaluation \(reçu le (.+?), accusé n° (.+?)\)\. Si vous êtes un autre élève portant le même nom, indiquez votre matricule\.$/,
+  "You have already sent your form for this assessment (received on $1, receipt No. $2). If you are another student with the same name, enter your registration number."])

@@ -110,6 +110,15 @@ export default function FormulaireEvaluation({ evaluation, mode = "eleve", onEnv
   useEffect(() => { if (brouillon && etape !== "envoye") try { localStorage.setItem(brouillon, JSON.stringify({ identite, reponses })) } catch { /* stockage indisponible */ } },
     [identite, reponses, brouillon, etape])
   const apercu = mode === "apercu"
+  // tant que le formulaire n'est pas envoyé, quitter la page demande confirmation (l'élève croit parfois avoir fini après « Terminer »)
+  useEffect(() => {
+    if (apercu || etape === "envoye") return
+    const commence = etape === "recap" || Object.keys(reponses).length > 0
+    if (!commence) return
+    const avertir = (e) => { e.preventDefault(); e.returnValue = "" }
+    window.addEventListener("beforeunload", avertir)
+    return () => window.removeEventListener("beforeunload", avertir)
+  }, [apercu, etape, reponses])
   const classe = evaluation.classes.find((c) => c.id === identite.classe_id)
   // matricule : toujours proposé ; obligatoire quand l'enseignant a activé l'anonymisation pour l'IA
   const matriculeObligatoire = !!evaluation.demande_matricule
@@ -139,7 +148,7 @@ export default function FormulaireEvaluation({ evaluation, mode = "eleve", onEnv
       setRecu(r); setEtape("envoye")
       if (brouillon) try { localStorage.removeItem(brouillon) } catch { /* rien */ }
       haut.current?.scrollIntoView({ behavior: "smooth" })
-    } catch (e) { setErreurEnvoi(e.message) } finally { setEnvoi(false) }
+    } catch (e) { setErreurEnvoi(`${t("Votre formulaire N'A PAS été envoyé.")} ${e.message} ${t("Vos réponses restent gardées sur cet appareil : réessayez.")}`) } finally { setEnvoi(false) }
   }
 
   return (
@@ -161,10 +170,13 @@ export default function FormulaireEvaluation({ evaluation, mode = "eleve", onEnv
           <p className="mb-1">{recu.nom} {recu.prenom} · {recu.classe}</p>
           <p className="mb-1">{t("Accusé de réception n° ")}<strong className="font-monospace">{recu.recu}</strong></p>
           <p className="text-muted small mb-0">{t("Reçu le {v0}. Votre enseignant a été prévenu. Vous pouvez fermer cette page.", { v0: dateHeure(recu.soumis_le) })}</p>
+          {recu.deja_recu && <p className="small mb-0 mt-1">{t("Votre formulaire avait déjà bien été reçu : rien n'a été envoyé en double.")}</p>}
+          <p className="small mb-0 mt-1">{t("Conservez ce numéro d'accusé (capture d'écran) : il prouve votre envoi.")}</p>
         </div>)}
 
       {etape === "recap" && (
         <div className="se-carte se-recap">
+          <div className="alert alert-warning fw-semibold se-pas-envoye" role="alert">⚠ {t("Votre formulaire n'est PAS encore envoyé : vérifiez vos réponses puis cliquez sur « Envoyer mon formulaire » en bas de la page. Vous recevrez un accusé de réception.")}</div>
           <h2 className="h5">{t("Vérifiez vos réponses avant de les envoyer")}</h2>
           <dl className="row mb-2 small">
             <dt className="col-sm-3">{t("Nom")}</dt><dd className="col-sm-9">{identite.nom}</dd>
@@ -210,8 +222,8 @@ export default function FormulaireEvaluation({ evaluation, mode = "eleve", onEnv
                     onChange={(v) => { setReponses((r) => ({ ...r, [q.id]: v })); if (erreurs[q.id]) setErreurs((x) => ({ ...x, [q.id]: undefined })) }} />))}
         {Object.values(erreurs).some(Boolean) && <div className="alert alert-danger">{t("Certaines réponses obligatoires manquent : elles sont signalées en rouge.")}</div>}
         <div className="d-flex justify-content-between align-items-center mb-4">
-          <button type="button" className="btn btn-primary px-4" onClick={terminer}>{t("Terminer")}</button>
-          <span className="small text-muted">{t("Vos réponses ne sont envoyées qu'après vérification.")}</span>
+          <button type="button" className="btn btn-primary px-4" onClick={terminer}>{t("Terminer et vérifier")}</button>
+          <span className="small text-muted">{t("Étape suivante : vérification, puis « Envoyer mon formulaire ».")}</span>
         </div>
       </>}
     </div>
