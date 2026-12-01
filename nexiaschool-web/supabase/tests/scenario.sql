@@ -393,5 +393,6 @@ reset role;
 \ir scenario_pilotage_institutionnel.sql
 \ir scenario_smarteval_chrono.sql
 \ir scenario_campagnes_delegations.sql
+\ir scenario_evaluations_regionales.sql
 \ir scenario_console_comptes.sql
 \echo SCÉNARIO TERMINÉ
