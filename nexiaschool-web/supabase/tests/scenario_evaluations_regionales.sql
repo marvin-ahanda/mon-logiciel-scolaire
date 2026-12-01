@@ -170,6 +170,16 @@ select public.inst_consolidation(:'rcamp') as rco \gset
 select pg_temp.verifier((:'rco'::jsonb ->> 'recus')::int = 1 and (:'rco'::jsonb -> 'indicateurs' -> 'reussite_total' ->> 'taux')::numeric = 60.87
   and :'rco'::jsonb -> 'par_discipline' ? '3e — Histoire ER',
   'DDES : consolidation des évaluations régionales (taux pondéré, détail par niveau et matière)');
+select public.inst_ia_creer_cle('Assistant ER') as rcle \gset
+reset role; set role anon;
+select public.api_institution(:'rcle', 'consolidation', '{"periode": "t1", "annee_scolaire": "2026-2027", "type": "regionale"}') as rmcp \gset
+select public.api_institution(:'rcle', 'consolidation', '{"periode": "t1", "annee_scolaire": "2026-2027"}') as pmcp \gset
+select pg_temp.verifier((:'rmcp'::jsonb ->> 'campagne_id') = :'rcamp' and (:'rmcp'::jsonb #>> '{donnees,indicateurs,reussite_total,taux}')::numeric = 60.87
+  and (:'pmcp'::jsonb ->> 'campagne_id') = :'camp_t1'
+  and exists (select 1 from jsonb_array_elements(public.api_institution(:'rcle', 'contexte', '{}') #> '{donnees,campagnes}') x where x ->> 'id' = :'rcamp' and x ->> 'type' = 'regionale'),
+  'assistant IA de la DDES : type « regionale » → consolidation des évaluations régionales ; sans type → fiches pédagogiques');
+reset role; set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null
 select pg_temp.verifier(not exists (select 1 from jsonb_array_elements(public.inst_tableau_departement(:'camp_t1') -> 'etablissements') x where x ->> 'fiche_id' = :'rfiche'),
   'la fiche régionale n''apparaît pas dans le suivi de la campagne pédagogique');
 select public.inst_synthese_preparer(:'rcamp_d') as rsyn \gset

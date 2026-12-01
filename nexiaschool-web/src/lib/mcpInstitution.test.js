@@ -33,6 +33,17 @@ describe("MCP des délégations", () => {
     const texte = JSON.parse(r.result.content[0].text)
     expect(texte).toMatchObject({ periode: "T1 2026-2027", nb_fiches_utilisees: 2, lecture_seule: true })
   })
+  it("propose le type de fiches (pédagogiques ou évaluations régionales) et le transmet tel quel", async () => {
+    for (const nom of ["tableau_de_bord", "consolidation", "detail_fiche"]) {
+      const o = OUTILS_INSTITUTION.find((x) => x.name === nom)
+      expect(o.inputSchema.properties.type.enum).toEqual(["pedagogique", "regionale"])
+      expect(o.inputSchema.properties.periode).toBeDefined()
+    }
+    await traiter(requete({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "consolidation", arguments: { periode: "t2", type: "regionale" } } }))
+    expect(appels[0].corps.p_args).toEqual({ periode: "t2", type: "regionale" })
+    const init = await (await traiter(requete({ jsonrpc: "2.0", id: 7, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
+    expect(init.result.instructions).toMatch(/regionale/)
+  })
   it("annonce la lecture seule et l'absence de mandat officiel dès l'initialisation", async () => {
     const r = await (await traiter(requete({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
     expect(r.result.instructions).toMatch(/LECTURE SEULE/)

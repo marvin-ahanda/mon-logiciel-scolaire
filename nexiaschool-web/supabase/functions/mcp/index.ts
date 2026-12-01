@@ -535,21 +535,29 @@ export async function executerEnseignant(outil, a, cle) {
 }
 
 // --- Délégations départementales et régionales (clé « nxd_… ») : lecture seule, limitée à leur circonscription ----------
+const CAMPAGNE_INSTITUTION = {
+  type: { type: "string", enum: ["pedagogique", "regionale"], default: "pedagogique",
+          description: "Type de fiches : « pedagogique » (couverture des programmes, heures, assiduité ; par défaut) ou « regionale » (résultats des évaluations régionales des classes d'examen : présents, absents, moyennes ≥ 10 et taux de réussite filles, garçons, total)" },
+  periode: { type: "string", enum: ["t1", "t2", "t3", "annuel"], description: "Période (par défaut : la dernière campagne ouverte du type demandé)" },
+  annee_scolaire: { type: "string", description: "Année scolaire, ex. 2026-2027" },
+  campagne_id: { type: "string", description: "Identifiant de campagne (voir contexte ; il fixe à lui seul le type)" },
+}
+
 export const OUTILS_INSTITUTION = [
-  { name: "contexte", title: "Ma délégation", description: "Délégation, niveau, catégories de données autorisées et campagnes disponibles. À appeler en premier.",
+  { name: "contexte", title: "Ma délégation", description: "Délégation, niveau, catégories de données autorisées et campagnes disponibles (avec leur type : pedagogique ou regionale). À appeler en premier.",
     inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "tableau_de_bord", title: "Transmission des fiches", description: "Statut de transmission par établissement (délégation départementale) ou par département (délégation régionale) : publiées, en retard, en correction, examinées.",
-    inputSchema: { type: "object", properties: { periode: { type: "string", enum: ["t1", "t2", "t3", "annuel"], description: "Période (par défaut : la dernière campagne ouverte)" }, annee_scolaire: { type: "string", description: "Année scolaire, ex. 2026-2027" }, campagne_id: { type: "string", description: "Identifiant de campagne (voir contexte)" } } }, annotations: { readOnlyHint: true } },
-  { name: "consolidation", title: "Indicateurs consolidés", description: "Taux pondérés (somme des réalisés / somme des prévus) : couverture des programmes, heures, assiduité ; nombre de fiches comptées et manquantes (jamais comptées comme zéro).",
-    inputSchema: { type: "object", properties: { periode: { type: "string", enum: ["t1", "t2", "t3", "annuel"], description: "Période (par défaut : la dernière campagne ouverte)" }, annee_scolaire: { type: "string", description: "Année scolaire, ex. 2026-2027" }, campagne_id: { type: "string", description: "Identifiant de campagne (voir contexte)" } } }, annotations: { readOnlyHint: true } },
+    inputSchema: { type: "object", properties: { ...CAMPAGNE_INSTITUTION } }, annotations: { readOnlyHint: true } },
+  { name: "consolidation", title: "Indicateurs consolidés", description: "Taux pondérés (somme des numérateurs / somme des dénominateurs). Type pedagogique : couverture des programmes, heures, assiduité. Type regionale : taux de réussite (moyennes ≥ 10 ÷ présents) filles, garçons, total, et taux de présence, par niveau et matière. Nombre de fiches comptées et manquantes (jamais comptées comme zéro).",
+    inputSchema: { type: "object", properties: { ...CAMPAGNE_INSTITUTION } }, annotations: { readOnlyHint: true } },
   { name: "detail_fiche", title: "Détail d'une fiche reçue", description: "Lignes d'une fiche reçue (si la catégorie est autorisée ; noms des enseignants seulement si autorisés). Jamais de nom d'élève.",
-    inputSchema: { type: "object", properties: { nom: { type: "string", description: "Nom (ou partie du nom) de l'établissement ou de la délégation" }, periode: { type: "string", enum: ["t1", "t2", "t3", "annuel"], description: "Période (par défaut : la dernière campagne ouverte)" }, annee_scolaire: { type: "string", description: "Année scolaire, ex. 2026-2027" }, campagne_id: { type: "string", description: "Identifiant de campagne (voir contexte)" } }, required: ["nom"] }, annotations: { readOnlyHint: true } },
+    inputSchema: { type: "object", properties: { nom: { type: "string", description: "Nom (ou partie du nom) de l'établissement ou de la délégation" }, ...CAMPAGNE_INSTITUTION }, required: ["nom"] }, annotations: { readOnlyHint: true } },
   { name: "courriers", title: "Suivi des courriers", description: "Courriers envoyés : référence, objet, destinataires, lus, réponses (si la catégorie est autorisée).",
     inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
 ]
 
 const INSTRUCTIONS_INSTITUTION = "Serveur NexIA School d'une délégation des enseignements secondaires, en LECTURE SEULE : vous ne pouvez ni publier, ni modifier, ni valider, ni envoyer. " +
-  "Commencez par contexte. Dans chaque réponse, citez la période, le périmètre et le nombre de fiches utilisées (champs periode, perimetre, nb_fiches_utilisees). " +
+  "Commencez par contexte. Deux types de campagnes : « pedagogique » (fiches de couverture des programmes, par défaut) et « regionale » (résultats des évaluations régionales des classes d'examen 3e, 1re, Terminale et équivalents) ; passez type: \"regionale\" aux outils pour ces dernières, et précisez toujours le type dans la réponse. Dans chaque réponse, citez la période, le périmètre et le nombre de fiches utilisées (champs periode, perimetre, nb_fiches_utilisees). " +
   "Les données manquantes ne valent pas zéro. NexIA School est un service indépendant, non mandaté par le MINESEC : ne présentez pas ces chiffres comme des statistiques officielles."
 
 export async function executerInstitution(outil, a, cle) {
