@@ -10,12 +10,13 @@ import { date, dateHeure } from "../lib/format.js"
 import { useSession } from "../Session.jsx"
 import { rpc } from "../supabase.js"
 import { t } from "../i18n.jsx"
+import Regionales, { OngletsFiches, ParametresRegionales } from "./fiches/Regionales.jsx"
 
 const STATUTS = { brouillon: ["Brouillon", "secondary"], terminee: ["Terminée (aperçu)", "info"], publiee: ["Publiée", "success"], a_corriger: ["À corriger", "warning"],
                   non_commencee: ["Non commencée", "light"] }
 const ETATS_CAMPAGNE = { programmee: ["Programmée", "secondary"], ouverte: ["Ouverte", "success"], close: ["Close", "dark"] }
 export const Statut = ({ s }) => { const [l, c] = STATUTS[s] || STATUTS.non_commencee; return <span className={`badge text-bg-${c} ${c === "light" ? "border" : ""}`} data-statut={s}>{t(l)}</span> }
-const EtatCampagne = ({ e }) => { const [l, c] = ETATS_CAMPAGNE[e] || ETATS_CAMPAGNE.close; return <span className={`badge text-bg-${c}`}>{t(l)}</span> }
+export const EtatCampagne = ({ e }) => { const [l, c] = ETATS_CAMPAGNE[e] || ETATS_CAMPAGNE.close; return <span className={`badge text-bg-${c}`}>{t(l)}</span> }
 const pc = (v) => (v === null || v === undefined ? "—" : `${String(v).replace(".", ",")} %`)
 const nb = (v) => (v === null || v === undefined ? "" : String(Math.round(Number(v) * 100) / 100).replace(".", ","))
 const libelleLigne = (l) => `${l.classe}${l.sous_discipline ? ` — ${l.sous_discipline}` : ""}`
@@ -24,6 +25,7 @@ export default function FichesInternes() {
   return (
     <Routes>
       <Route index element={<Accueil />} />
+      <Route path="regionales/*" element={<Regionales />} />
       <Route path=":campagne/matiere/:matiere/classe/:classe" element={<FicheEnseignant />} />
       <Route path=":campagne/departement/:departement" element={<FicheDepartement />} />
       <Route path=":campagne/etablissement" element={<FicheEtablissement />} />
@@ -35,7 +37,7 @@ export default function FichesInternes() {
 // ------------------------------------------------------------------------------------------------------
 // En-tête (comme le bulletin) et tableau au format de la fiche officielle
 // ------------------------------------------------------------------------------------------------------
-function EnteteFiche({ titre, campagne }) {
+export function EnteteFiche({ titre, campagne }) {
   const { etablissement, logoUrl } = useSession()
   const { gauche, droite, centre } = lignesEntete(etablissement || {})
   const col = (l) => l.map((x, k) => <div key={k} className={x.devise ? "fst-italic" : "fw-semibold"}>{x.texte}</div>)
@@ -126,7 +128,7 @@ function Exports({ preparer }) {
     <button className="btn btn-outline-success btn-sm" disabled={!!occupe} onClick={() => lancer("excel")}>{occupe === "excel" ? t("Préparation…") : t("Télécharger (Excel)")}</button>
     {erreur && <span className="text-danger small">{erreur}</span>}</>)
 }
-const logoImage = async (url) => (await import("../lib/bulletinPdf.js")).image(url)
+export const logoImage = async (url) => (await import("../lib/bulletinPdf.js")).image(url)
 
 // ------------------------------------------------------------------------------------------------------
 // Accueil : campagnes, mes fiches, départements animés, fiche de l'établissement
@@ -134,10 +136,11 @@ const logoImage = async (url) => (await import("../lib/bulletinPdf.js")).image(u
 function Accueil() {
   const [a, erreur] = useDonnees(() => rpc("fs_accueil"), [])
   useEffect(() => { if (a) rpc("fs_alertes_lues").then(() => window.dispatchEvent(new Event("fiches:maj"))).catch(() => {}) }, [a])
-  if (!a) return <><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>
+  if (!a) return <><h1 className="h3 mb-1">{t("Fiches statistiques")}</h1><OngletsFiches actif="couverture" /><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>
   return (
     <>
       <h1 className="h3 mb-1">{t("Fiches statistiques")}</h1>
+      <OngletsFiches actif="couverture" />
       <p className="text-muted small">{t("Taux de couverture des programmes et des heures d'enseignement, assiduité : chaque enseignant remplit une fiche par matière ; l'animateur pédagogique compile celles de son département ; l'administration établit la fiche de l'établissement.")}</p>
       {a.departements_animes.length > 0 && <div className="alert alert-info small py-2">{t("Vous êtes animateur pédagogique : ")}<strong>{a.departements_animes.map((d) => d.nom).join(", ")}</strong></div>}
       {!a.campagnes.length && <div className="alert alert-light border">{t("Aucune campagne de fiches statistiques n'est ouverte pour le moment.")}
@@ -474,7 +477,7 @@ export function ParametresFiches() {
   const sansDepartement = p.matieres.filter((m) => !m.departement_id)
   return (
     <>
-      <h2 className="h5">{t("Fiches statistiques")}</h2>
+      <h2 className="h5">{t("Fiches statistiques")} — {t("Couverture des programmes et assiduité")}</h2>
       <p className="small text-muted">{t("Ouvrez une campagne par trimestre : chaque enseignant ayant une classe est notifié. Les fiches des enseignants vont à l'animateur pédagogique de leur département, puis à l'administration.")}</p>
       <Alerte onFermer={() => setErreur("")}>{erreur}</Alerte>
       {info && <div className="alert alert-success py-2 small">{info}</div>}
@@ -535,6 +538,7 @@ export function ParametresFiches() {
         <p className="small text-muted">{t("Facultatives : l'enseignant peut détailler sa fiche par sous-discipline (ex. Français : Orthographe / Vocabulaire / Conjugaison / Grammaire ; Expression écrite / Expression orale ; Lecture méthodique / Lecture suivie). Une par ligne.")}</p>
         <div className="row g-3">{p.matieres.map((m) => <SousDisciplines key={m.id} m={m} onEnregistre={(l) => action(() => rpc("fs_sous_disciplines_definir", { p_matiere: m.id, p_liste: l }), t("Sous-disciplines de {v0} enregistrées.", { v0: m.libelle }))} />)}</div>
       </div></div>
+      <ParametresRegionales />
     </>
   )
 }

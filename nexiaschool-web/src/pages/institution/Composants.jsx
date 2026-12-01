@@ -3,7 +3,8 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { dateHeure, date } from "../../lib/format.js"
-import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, MENTION_FORMULES, periode, statutFiche, tauxLigne } from "../../lib/institution.js"
+import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, INDICATEURS_ER, MENTION_FORMULES, periode, statutFiche, tauxLigne } from "../../lib/institution.js"
+import { calculLigne, totaliserER } from "../../lib/fichesRegionales.js"
 import { rpc, supabase, verifier } from "../../supabase.js"
 import { locale, t } from "../../i18n.jsx"
 
@@ -58,7 +59,7 @@ export function SelecteurCampagne({ campagnes, id, setId }) {
     <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
       <label className="small text-muted" htmlFor="sel-campagne">{t("Période")}</label>
       <select className="form-select form-select-sm w-auto" id="sel-campagne" value={id} onChange={(e) => setId(e.target.value)}>
-        {campagnes.map((c) => <option key={c.id} value={c.id}>{`${c.exercice} — ${periode(c.periode)}`}</option>)}
+        {campagnes.map((c) => <option key={c.id} value={c.id}>{`${c.exercice} — ${periode(c.periode)}${c.type === "regionale" ? ` — ${t("Évaluations régionales")}` : ""}`}</option>)}
       </select>
       {(() => { const c = campagnes.find((x) => x.id === id); return c && <span className="small text-muted">{t("Échéance : ")}{date(c.echeance_effective)}{c.prolongation ? ` (${t("prolongée")})` : ""}</span> })()}
     </div>
@@ -67,13 +68,15 @@ export function SelecteurCampagne({ campagnes, id, setId }) {
 
 /** Tableau des indicateurs (taux pondérés, nombre de lignes ou de fiches comptées, manquants). */
 export function TableIndicateurs({ indicateurs, consolide = false, formulesValidees = true }) {
+  const regionale = !!indicateurs && "reussite_total" in indicateurs
   return (
     <div className="table-responsive">
       <table className="table table-sm align-middle mb-2">
-        <thead><tr><th>{t("Indicateur")}</th><th className="text-end">{t("Réalisé")}</th><th className="text-end">{t("Prévu / dû")}</th>
+        <thead><tr><th>{t("Indicateur")}</th><th className="text-end">{regionale ? t("Moyennes ≥ 10 (présence : présents)") : t("Réalisé")}</th>
+          <th className="text-end">{regionale ? t("Présents (présence : inscrits à l'épreuve)") : t("Prévu / dû")}</th>
           <th className="text-end">{t("Taux")}</th><th className="text-end">{consolide ? t("Fiches comptées") : t("Lignes comptées")}</th>
           <th className="text-end">{t("Manquantes")}</th></tr></thead>
-        <tbody>{INDICATEURS.map(([k, l]) => {
+        <tbody>{(regionale ? INDICATEURS_ER : INDICATEURS).map(([k, l]) => {
           const x = indicateurs?.[k] || {}
           return <tr key={k}><td>{t(l)}</td><td className="text-end">{nombre(x.num)}</td><td className="text-end">{nombre(x.den)}</td>
             <td className="text-end fw-semibold">{taux(x.taux)}</td><td className="text-end">{nombre(consolide ? x.fiches : x.lignes)}</td>
@@ -98,6 +101,7 @@ export function ListeAnomalies({ anomalies = [] }) {
 /** Lecture d'une fiche publiée (version) : synthèse, indicateurs, lignes, assiduité, observations. */
 export function VueFiche({ donnees, indicateurs }) {
   if (!donnees) return null
+  if (donnees.type === "regionale") return <VueRegionale donnees={donnees} indicateurs={indicateurs} />
   const ind = indicateurs?.indicateurs || {}, s = indicateurs?.synthese || {}
   const dig = indicateurs?.inclure_digitalise !== false
   return (
@@ -186,4 +190,36 @@ export async function deposerPiece(dossier, fichier) {
   const chemin = `${dossier}/${nom}`
   verifier(await supabase.storage.from("institution").upload(chemin, fichier, { contentType: fichier.type, upsert: false }))
   return chemin
+}
+
+/** Fiche « résultats des évaluations régionales » : indicateurs et tableau par niveau d'examen et par matière. */
+export function VueRegionale({ donnees, indicateurs }) {
+  const s = indicateurs?.synthese || {}
+  const lignes = donnees.lignes || []
+  const groupes = [...new Set(lignes.map((l) => l.niveau || "—"))]
+  const ligne = (l, k, cle, total = false) => { const c = calculLigne(l); return (
+    <tr key={k} className={total ? "fw-bold table-light" : ""}><td>{cle}</td>
+      {["pres_f", "pres_g"].map((x) => <td key={x} className="text-end">{nombre(l[x])}</td>)}<td className="text-end fw-semibold">{nombre(c.pres_t)}</td>
+      {["abs_f", "abs_g"].map((x) => <td key={x} className="text-end">{nombre(l[x])}</td>)}<td className="text-end fw-semibold">{nombre(c.abs_t)}</td>
+      {["moy_f", "moy_g"].map((x) => <td key={x} className="text-end">{nombre(l[x])}</td>)}<td className="text-end fw-semibold">{nombre(c.moy_t)}</td>
+      <td className="text-end">{taux(c.taux_f)}</td><td className="text-end">{taux(c.taux_g)}</td><td className="text-end fw-bold">{taux(c.taux_t)}</td></tr>) }
+  return (
+    <>
+      <div className="row g-2 mb-3">{[["presents", "Présents"], ["absents", "Absents"], ["moyennes", "Moyennes ≥ 10"], ["classes", "Classes"]].map(([k, l]) => (
+        <div className="col-6 col-md-3" key={k}><div className="border rounded p-2 text-center"><div className="h5 mb-0">{nombre(typeof s[k] === "object" ? s[k]?.total : s[k])}</div><div className="small text-muted">{t(l)}</div></div></div>))}
+      </div>
+      <TableIndicateurs indicateurs={indicateurs?.indicateurs} formulesValidees={indicateurs?.formules_validees !== false} />
+      {lignes.length > 0 && <><h3 className="h6 mt-3">{t("Résultats par niveau d'examen et par matière")}</h3>
+        <div className="table-responsive"><table className="table table-sm table-bordered small align-middle vue-regionale">
+          <thead className="table-light"><tr><th rowSpan={2}>{t("Matière")}</th><th colSpan={3} className="text-center">{t("Présents")}</th><th colSpan={3} className="text-center">{t("Absents")}</th>
+            <th colSpan={3} className="text-center">{t("Moyennes ≥ 10")}</th><th colSpan={3} className="text-center">{t("Taux de réussite (%)")}</th></tr>
+            <tr>{Array.from({ length: 4 }, (_, k) => ["F", "G", "T"].map((x) => <th key={`${k}${x}`} className="text-end">{t(x)}</th>))}</tr></thead>
+          <tbody>{groupes.map((g) => { const ls = lignes.filter((l) => (l.niveau || "—") === g); return [
+            <tr key={`g${g}`} className="table-secondary"><td colSpan={13} className="fw-semibold">{g}</td></tr>,
+            ...ls.map((l, i) => ligne(l, `${g}${i}`, l.discipline)),
+            ls.length > 1 && ligne(totaliserER(ls), `st${g}`, t("Sous-total"), true)] })}
+            {ligne(totaliserER(lignes), "total", t("TOTAL GÉN."), true)}</tbody></table></div></>}
+      {donnees.observations && <><h3 className="h6">{t("Observations")}</h3><p className="small" style={{ whiteSpace: "pre-wrap" }}>{donnees.observations}</p></>}
+    </>
+  )
 }

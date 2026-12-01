@@ -76,3 +76,11 @@ Décisions déjà prises avec l'utilisateur : périodes personnalisées (semestr
 - Moteurs : `src/lib/distinctions.js`, `parcours.js`, `donneesParcours.js` (propositions), `decisions.js` (critères étendus), `cartePdf.js`, `certificatPdf.js`, `zip.js`, `periodes.js` (périodes personnalisées prêtes pour les PV).
 - Pièges SQL : `:'variable'` psql non interpolé dans `do $$ … $$` (passer par `set_config`) ; une fonction qui modifie des données ne se vérifie pas dans la même instruction `select`.
 - Les messages d'erreur d'un outil de sécurité peuvent bloquer un script shell qui contient des suppressions ; préférer les outils d'édition de fichiers.
+
+## Fiches statistiques des évaluations régionales (01/12/2026) — migration 0065
+- Rubrique « Fiches statistiques » en deux sous-rubriques : « Couverture des programmes et assiduité » (existant, `/fiches`) et « Résultats des évaluations régionales » (`/fiches/regionales`, `src/pages/fiches/Regionales.jsx`).
+- Classes d'examen : 3e, 1re, Terminale (toutes séries), Form 5, Lower/Upper Sixth, technique (dont 4e année) — détection `_er_examen_defaut`, modifiable dans Paramètres → Fiches statistiques (`er_niveaux_definir`).
+- Fiche de l'enseignant : une par matière (toutes ses classes d'examen) ; présents, absents, moyennes ≥ 10 (F, G) ; totaux et taux calculés (taux de réussite = moyennes ≥ 10 ÷ présents) ; saisie manuelle uniquement.
+- Même circuit que les fiches de couverture : animateur pédagogique (`fs_departements`), administration (ensemble ou par section, signature et cachet, PDF/Excel `src/lib/fichesRegionales.js`), puis délégation : les campagnes `inst_campagnes` ont un `type` (`pedagogique` | `regionale`) ; la fiche transmise à la DDES est préremplie (`_inst_preremplir_regionale`) ; indicateurs `reussite_filles`, `reussite_garcons`, `reussite_total`, `presence` consolidés par la DDES puis la DRES.
+- Tests : `supabase/tests/scenario_evaluations_regionales.sql` (36 vérifications) ; parcours navigateur `banc/parcours_regionales.cjs` (23/23).
+- Non publié : appliquer 0065 en production, pousser `programme-jour` puis `netlify-supabase` (sur demande) ; option : argument `type` dans les outils MCP des délégations (fonction `mcp`, la base l'accepte déjà).

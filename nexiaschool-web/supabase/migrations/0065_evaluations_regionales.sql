@@ -72,6 +72,15 @@ revoke all on public.er_parametres, public.er_campagnes, public.er_fiches, publi
 -- ---------------------------------------------------------------------------------------------------------
 -- 2. Classes d'examen
 -- ---------------------------------------------------------------------------------------------------------
+/** Rang d'un niveau d'examen pour l'ordre des fiches : 3e (et équivalents), puis 1re, puis Terminale ; autres niveaux ensuite. */
+create or replace function public._er_rang(p_niveau text) returns int
+language sql immutable set search_path = '' as $$
+  select case when n ~ '^(3e|3eme|3ieme|troisieme)' and n !~ 'annee' or n ~ '^(4e|4eme|4ieme|quatrieme)annee' or n ~ '^(form5|formv|fifthform|f5)' then 1
+              when n ~ '^(1re|1ere|1iere|premiere)' and n !~ 'annee' or n ~ '^(lowersixth|lower6|lowervi|l6)' then 2
+              when n ~ '^(tle|term|terminale)' or n ~ '^(uppersixth|upper6|uppervi|u6)' then 3 else 9 end
+    from (select public._normaliser(p_niveau) n) x
+$$;
+
 /** Niveau d'une classe tel qu'il est regroupé sur les fiches (champ « niveau », sinon le libellé). */
 create or replace function public._er_niveau(p_niveau text, p_libelle text) returns text
 language sql immutable set search_path = '' as $$ select coalesce(nullif(btrim(p_niveau), ''), btrim(p_libelle)) $$;
@@ -92,6 +101,8 @@ language sql immutable set search_path = '' as $$
     from (select public._normaliser(p_niveau) n) x
 $$;
 
+
+
 /** Classe d'examen pour l'établissement : niveaux choisis par l'administration, sinon détection par défaut. */
 create or replace function public._er_examen(p_etab uuid, p_niveau text) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -108,7 +119,7 @@ language sql stable security definer set search_path = '' as $$
            'effectif', (select count(*) from public.inscriptions i where i.classe_id = c.id and i.exercice_id = p_exercice),
            'effectif_f', (select count(*) from public.inscriptions i join public.eleves e on e.id = i.eleve_id where i.classe_id = c.id and i.exercice_id = p_exercice and e.sexe = 'F'),
            'effectif_g', (select count(*) from public.inscriptions i join public.eleves e on e.id = i.eleve_id where i.classe_id = c.id and i.exercice_id = p_exercice and e.sexe = 'M'))
-           order by c.ordre, c.libelle), '[]'::jsonb)
+           order by public._er_rang(public._er_niveau(c.niveau, c.libelle)), c.ordre, c.libelle), '[]'::jsonb)
     from (select distinct c.* from public.attributions a join public.classes c on c.id = a.classe_id
            where a.exercice_id = p_exercice and a.enseignant_id = p_enseignant and a.matiere_id = p_matiere
              and public._er_examen(c.etablissement_id, public._er_niveau(c.niveau, c.libelle))) c
@@ -499,7 +510,7 @@ language sql stable security definer set search_path = '' as $$
   with x as (select l ->> 'matiere' matiere, l ->> 'niveau' niveau, l from jsonb_array_elements(coalesce(p_lignes, '[]'::jsonb)) l),
        g as (select niveau, matiere from x group by 1, 2)
   select coalesce(jsonb_agg(jsonb_build_object('niveau', t.niveau, 'matiere', t.matiere, 'classes', t.classes, 'effectif', t.effectif)
-                            || coalesce(t.sommes, '{}'::jsonb) order by t.ordre, t.niveau, t.matiere), '[]'::jsonb)
+                            || coalesce(t.sommes, '{}'::jsonb) order by public._er_rang(t.niveau), t.ordre, t.niveau, t.matiere), '[]'::jsonb)
     from (select g.niveau, g.matiere,
             (select min(coalesce(c.ordre, 0)) from x left join public.classes c on c.id = (x.l ->> 'classe_id')::uuid where x.niveau = g.niveau) ordre,
             (select count(distinct x.l ->> 'classe_id') from x where x.matiere = g.matiere and x.niveau = g.niveau) classes,
@@ -1104,7 +1115,7 @@ end $$;
 -- ---------------------------------------------------------------------------------------------------------
 -- 10. Droits
 -- ---------------------------------------------------------------------------------------------------------
-revoke execute on function public._er_niveau(text, text), public._er_examen_defaut(text), public._er_examen(uuid, text), public._er_classes(uuid, uuid, uuid),
+revoke execute on function public._er_niveau(text, text), public._er_examen_defaut(text), public._er_rang(text), public._er_examen(uuid, text), public._er_classes(uuid, uuid, uuid),
   public._er_champs(), public._er_historiser(uuid, text, text, text), public._er_campagne(uuid, uuid), public._er_campagne_json(public.er_campagnes),
   public._er_nettoyer(jsonb, jsonb), public._er_controler(jsonb), public._er_fiche_json(public.er_fiches), public._er_ma_fiche(uuid),
   public._er_lignes_departement(uuid, uuid), public._er_attendues(uuid, uuid, uuid[], uuid), public._er_lignes_etablissement(uuid, uuid), public._er_agreger(jsonb),

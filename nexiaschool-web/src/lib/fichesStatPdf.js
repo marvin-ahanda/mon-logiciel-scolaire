@@ -21,7 +21,7 @@ export function valeursLigne(l, total = false) {
           pc(r.assiduite_enseignant), pc(r.assiduite_eleves)]
 }
 
-function entete(doc, etablissement, logo) {
+export function entete(doc, etablissement, logo) {
   const { gauche, droite, centre } = lignesEntete(etablissement)
   const col = 95, cx = [M + col / 2, L - M - col / 2]
   const colonne = (lignes, x) => {

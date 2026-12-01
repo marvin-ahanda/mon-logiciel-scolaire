@@ -177,7 +177,7 @@ function Rattachements() {
 function Campagnes() {
   const [d, erreur, recharger] = useDonnees(() => rpc("console_inst_parametres", { p: null }), [])
   const [message, executer] = useAction()
-  const vide = { niveau: "etablissement", exercice: anneeCourante(), periode: "t1", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: "7, 3, 1, 0, -1" }
+  const vide = { niveau: "etablissement", type: "pedagogique", exercice: anneeCourante(), periode: "t1", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: "7, 3, 1, 0, -1" }
   const [f, setF] = useState(vide), [erreurSaisie, setErreurSaisie] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
@@ -213,7 +213,7 @@ function Campagnes() {
       {Object.entries(niveaux).map(([k, l]) => (
         <div key={k}><h2 className="h6">{l}</h2>
           <TableauCampagnes avecPortee campagnes={d.campagnes.filter((c) => c.niveau === k)}
-            onModifier={(c) => { setErreurSaisie(""); setF({ id: c.id, niveau: c.niveau, exercice: c.exercice, periode: c.periode, ouverture: c.ouverture, echeance: c.echeance,
+            onModifier={(c) => { setErreurSaisie(""); setF({ id: c.id, niveau: c.niveau, type: c.type, exercice: c.exercice, periode: c.periode, ouverture: c.ouverture, echeance: c.echeance,
               prolongation: c.prolongation || "", ouvert: c.ouvert, alertes: c.alertes_jours.join(", ") }); window.scrollTo({ top: 0, behavior: "smooth" }) }} /></div>))}
     </>
   )

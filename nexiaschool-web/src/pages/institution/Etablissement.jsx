@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
-import { CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne } from "../../lib/institution.js"
+import { CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne, typeCampagne } from "../../lib/institution.js"
+import { calculLigne } from "../../lib/fichesRegionales.js"
+import { grouper } from "../../lib/fichesStat.js"
 import { courrierPdf, fichePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
 import { rpc } from "../../supabase.js"
@@ -83,9 +85,9 @@ function MesFiches({ historique = false }) {
       <Alerte>{erreurAction}</Alerte>
       {!campagnes.length && <p className="text-muted">{historique ? t("Aucune fiche publiée.") : t("Aucune campagne ouverte pour le moment : les périodes et échéances sont fixées par votre délégation départementale. Vous serez prévenu dès qu'une campagne est créée.")}</p>}
       {campagnes.length > 0 && <div className="table-responsive"><table className="table align-middle">
-        <thead><tr><th>{t("Année scolaire")}</th><th>{t("Période")}</th><th>{t("Ouverture")}</th><th>{t("Échéance")}</th><th>{t("Statut")}</th><th>{t("Version")}</th><th /></tr></thead>
+        <thead><tr><th>{t("Année scolaire")}</th><th>{t("Période")}</th><th>{t("Type de fiche")}</th><th>{t("Ouverture")}</th><th>{t("Échéance")}</th><th>{t("Statut")}</th><th>{t("Version")}</th><th /></tr></thead>
         <tbody>{campagnes.map((c) => (
-          <tr key={c.id}><td>{c.exercice}</td><td>{periode(c.periode)}</td><td>{date(c.ouverture)}</td>
+          <tr key={c.id} data-type={c.type}><td>{c.exercice}</td><td>{periode(c.periode)}</td><td className="small">{typeCampagne(c)}</td><td>{date(c.ouverture)}</td>
             <td>{date(c.echeance_effective)}{c.etat === "echue" && !c.fiche?.version && <span className="badge text-bg-danger ms-2">{t("échue")}</span>}</td>
             <td>{c.fiche ? <BadgeStatut statut={c.fiche.statut} /> : <span className="text-muted small">{t("Non commencée")}</span>}</td>
             <td>{c.fiche?.version || "—"}</td>
@@ -106,7 +108,7 @@ function Cellule({ valeur, onChange, etiquette }) {
 
 function EditeurFiche() {
   const { id } = useParams()
-  const { etablissement } = useSession()
+  const { etablissement, logoUrl } = useSession()
   const [fiche, setFiche] = useState(null), [b, setB] = useState(null), [ind, setInd] = useState(null)
   const [erreur, setErreur] = useState(""), [info, setInfo] = useState(""), [etat, setEtat] = useState("")
   const [publier, setPublier] = useState(false), [version, setVersion] = useState(null), [reponse, setReponse] = useState("")
@@ -155,13 +157,23 @@ function EditeurFiche() {
   async function repondre() {
     try { await rpc("inst_fiche_commenter", { p_fiche: id, p_texte: reponse }); setReponse(""); charger() } catch (x) { setErreur(x.message) }
   }
-  const pdf = (apercu) => fichePdf({ fiche, donnees: apercu ? b : pub.donnees, indicateurs: apercu ? ind : pub.indicateurs,
+  const regionale = b.type === "regionale"
+  const pdfRegional = async (donnees) => {
+    const [{ ficheRegionalePdf }, { image }] = await Promise.all([import("../../lib/fichesRegionales.js"), import("../../lib/bulletinPdf.js")])
+    await ficheRegionalePdf({ etablissement, logo: logoUrl ? await image(logoUrl) : null,
+      titre: t("RÉSULTATS DES ÉVALUATIONS RÉGIONALES — FICHE TRANSMISE À LA DÉLÉGATION"),
+      campagne: { exercice: fiche.exercice, trimestre: (fiche.periode || "").replace("t", "") }, colonne: t("Matière"),
+      sections: grouper(donnees.lignes || [], (l) => l.niveau || "—").map(([n, ls]) => ({ titre: n, lignes: ls.map((l) => ({ ...l, libelle: l.discipline })) })),
+      observations: donnees.observations, pied: { gauche: donnees.responsable ? [`${t("Responsable : ")}${donnees.responsable}`] : [], chef: "" },
+      nom: `${t("evaluations-regionales")} ${fiche.periode} ${fiche.exercice}` })
+  }
+  const pdf = (apercu) => regionale ? pdfRegional(apercu ? b : pub.donnees) : fichePdf({ fiche, donnees: apercu ? b : pub.donnees, indicateurs: apercu ? ind : pub.indicateurs,
     version: apercu ? null : pub.version, publieLe: apercu ? null : pub.publie_le, publiePar: apercu ? null : pub.publie_par, typeEtablissement: etablissement?.specialisation })
 
   return (
     <>
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-        <div><h1 className="h4 mb-1">{t("Fiche de synthèse statistique")} — {periode(fiche.periode)} {fiche.exercice}</h1>
+        <div><h1 className="h4 mb-1">{regionale ? t("Résultats des évaluations régionales") : t("Fiche de synthèse statistique")} — {periode(fiche.periode)} {fiche.exercice}</h1>
           <div className="small text-muted"><BadgeStatut statut={fiche.statut} /> · {t("Échéance : ")}{date(fiche.campagne?.echeance_effective)}
             {fiche.version > 0 && ` · ${t("Version publiée : ")}${fiche.version}`}{fiche.appreciation && ` · ${t("Appréciation : ")}${fiche.appreciation}`}</div></div>
         <div className="d-flex flex-wrap gap-2">
@@ -192,7 +204,7 @@ function EditeurFiche() {
             <div className="d-flex gap-2"><button className="btn btn-primary btn-sm" disabled={n.bloquant > 0} onClick={confirmerPublication}>{t("Confirmer la publication")}</button>
               <button className="btn btn-outline-secondary btn-sm" onClick={() => setPublier(false)}>{t("Annuler")}</button></div>
           </div></div>}
-          <SaisieFiche b={b} modifier={modifier} ligne={ligne} ind={ind} />
+          {regionale ? <SaisieRegionale b={b} modifier={modifier} ligne={ligne} ind={ind} /> : <SaisieFiche b={b} modifier={modifier} ligne={ligne} ind={ind} />}
         </>
       ) : pub ? (
         <div className="card mb-3"><div className="card-body">
@@ -263,6 +275,41 @@ function SaisieFiche({ b, modifier, ligne, ind }) {
       <div className="card mb-3"><div className="card-body">
         <h2 className="h6">{t("Aperçu des indicateurs (calcul du serveur)")}</h2>
         {ind ? <><TableIndicateurs indicateurs={ind.indicateurs} formulesValidees={ind.formules_validees} /><ListeAnomalies anomalies={ind.anomalies} /></> : <p className="small text-muted">{t("Enregistrez pour voir les indicateurs.")}</p>}
+      </div></div>
+    </>
+  )
+}
+
+/** Saisie de la fiche « résultats des évaluations régionales » (préremplie avec la fiche publiée de l'établissement). */
+function SaisieRegionale({ b, modifier, ligne, ind }) {
+  const nouvelle = () => ({ niveau: "", discipline: "", source: "manuel", classes: null, effectif: null, pres_f: null, pres_g: null, abs_f: null, abs_g: null, moy_f: null, moy_g: null })
+  const CH = [["pres_f", "Présents F"], ["pres_g", "Présents G"], ["abs_f", "Absents F"], ["abs_g", "Absents G"], ["moy_f", "Moyennes ≥ 10 F"], ["moy_g", "Moyennes ≥ 10 G"]]
+  return (
+    <>
+      <div className="card mb-3"><div className="card-body">
+        {b.sources?.lignes === "fiche_interne" ? <div className="alert alert-success small py-2">{t("Préremplie avec la fiche des évaluations régionales publiée par l'établissement (Fiches statistiques → Résultats des évaluations régionales). Vérifiez avant de publier.")}</div>
+          : <div className="alert alert-warning small py-2">{t("Aucune fiche des évaluations régionales n'a encore été publiée pour ce trimestre dans l'établissement : publiez-la d'abord (Fiches statistiques → Résultats des évaluations régionales), ou saisissez les lignes ci-dessous.")}</div>}
+        <div className="d-flex justify-content-between align-items-center mb-2"><h2 className="h6 mb-0">{t("Résultats par niveau d'examen et par matière")}</h2>
+          <button className="btn btn-sm btn-outline-secondary" onClick={() => modifier({ ...b, lignes: [...b.lignes, nouvelle()] })}>{t("Ajouter une ligne")}</button></div>
+        <div className="table-responsive"><table className="table table-sm table-bordered align-middle small mb-0 saisie-regionale">
+          <thead className="table-light"><tr><th>{t("Niveau")}</th><th>{t("Matière")}</th>{CH.map(([k, l]) => <th key={k} className="text-center" style={{ minWidth: 64 }}>{t(l)}</th>)}
+            <th>{t("Réussite F")}</th><th>{t("Réussite G")}</th><th>{t("Réussite T")}</th><th /></tr></thead>
+          <tbody>{b.lignes.map((l, i) => { const c = calculLigne(l); return (
+            <tr key={i}>
+              {["niveau", "discipline"].map((k) => <td key={k}><input className="form-control form-control-sm" style={{ minWidth: 80 }} aria-label={k === "niveau" ? t("Niveau") : t("Matière")}
+                value={l[k] || ""} maxLength={100} onChange={(e) => ligne(i, k, e.target.value)} /></td>)}
+              {CH.map(([k, lib]) => <td key={k}><Cellule valeur={l[k]} etiquette={`${t(lib)} ${i + 1}`} onChange={(v) => ligne(i, k, v)} /></td>)}
+              <td className="text-end">{taux(c.taux_f)}</td><td className="text-end">{taux(c.taux_g)}</td><td className="text-end fw-semibold">{taux(c.taux_t)}</td>
+              <td><button className="btn btn-sm btn-link text-danger p-0" aria-label={t("Retirer la ligne")} onClick={() => modifier({ ...b, lignes: b.lignes.filter((_, j) => j !== i) })}>✕</button></td>
+            </tr>) })}</tbody></table></div>
+        <div className="row g-2 mt-2"><div className="col-md-6"><label className="form-label small mb-0" htmlFor="fr-resp">{t("Responsable de la publication")}</label>
+          <input className="form-control form-control-sm" id="fr-resp" maxLength={150} value={b.responsable} onChange={(e) => modifier({ ...b, responsable: e.target.value })} /></div></div>
+        <label className="form-label small mt-3 mb-0" htmlFor="fr-obs">{t("Observations de la direction")}</label>
+        <textarea className="form-control form-control-sm" id="fr-obs" rows={3} maxLength={4000} value={b.observations} onChange={(e) => modifier({ ...b, observations: e.target.value })} />
+      </div></div>
+      <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("Aperçu des indicateurs (calcul du serveur)")}</h2>
+        {ind ? <><TableIndicateurs indicateurs={ind.indicateurs} /><ListeAnomalies anomalies={ind.anomalies} /></> : <p className="small text-muted">{t("Enregistrez pour voir les indicateurs.")}</p>}
       </div></div>
     </>
   )

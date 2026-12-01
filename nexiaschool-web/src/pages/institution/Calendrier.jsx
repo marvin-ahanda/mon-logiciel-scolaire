@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
-import { PERIODES, periode } from "../../lib/institution.js"
+import { PERIODES, TYPES_CAMPAGNE, periode, typeCampagne } from "../../lib/institution.js"
 import { rpc } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
 
@@ -30,7 +30,7 @@ export function anneeCourante(aujourdhui = new Date()) {
   return `${a}-${a + 1}`
 }
 
-const vide = (annee) => ({ exercice: annee, periode: "t1", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT })
+const vide = (annee) => ({ exercice: annee, periode: "t1", type: "pedagogique", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT })
 const versServeur = (f) => ({ ...f, exercice: (f.exercice || "").trim(), alertes_jours: f.alertes.split(",").map((x) => x.trim()).filter(Boolean) })
 
 /** Formulaire de campagne (création ou modification), commun à la Console et aux délégations. */
@@ -47,6 +47,9 @@ export function FormulaireCampagne({ valeur, setValeur, annees = [], onEnregistr
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-periode">{t("Période")}</label>
         <select id="camp-periode" className="form-select form-select-sm" disabled={!!f.id} value={f.periode} onChange={maj("periode")}>
           {Object.keys(PERIODES).map((k) => <option key={k} value={k}>{periode(k)}</option>)}</select></div>
+      <div className="col-sm-8 col-lg-4"><label className="form-label small" htmlFor="camp-type">{t("Type de fiche")}</label>
+        <select id="camp-type" className="form-select form-select-sm" disabled={!!f.id} value={f.type || "pedagogique"} onChange={maj("type")}>
+          {Object.keys(TYPES_CAMPAGNE).map((k) => <option key={k} value={k}>{t(TYPES_CAMPAGNE[k])}</option>)}</select></div>
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-ouverture">{t("Ouverture")} *</label>
         <input id="camp-ouverture" type="date" className="form-control form-control-sm" value={f.ouverture} onChange={maj("ouverture")} /></div>
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-echeance">{t("Échéance")} *</label>
@@ -71,10 +74,10 @@ export function TableauCampagnes({ campagnes, onModifier, peutModifier = () => t
   if (!campagnes.length) return <p className="text-muted small">{t("Aucune campagne pour le moment.")}</p>
   return (
     <div className="table-responsive"><table className="table table-sm align-middle small">
-      <thead><tr><th>{t("Année scolaire")}</th><th>{t("Période")}</th><th>{t("Ouverture")}</th><th>{t("Échéance")}</th><th>{t("Prolongation")}</th>
+      <thead><tr><th>{t("Année scolaire")}</th><th>{t("Période")}</th><th>{t("Type de fiche")}</th><th>{t("Ouverture")}</th><th>{t("Échéance")}</th><th>{t("Prolongation")}</th>
         <th>{t("État")}</th>{avecPortee && <th>{t("Fixée par")}</th>}<th /></tr></thead>
       <tbody>{campagnes.map((c) => <tr key={c.id}>
-        <td>{c.exercice}</td><td>{periode(c.periode)}</td><td>{date(c.ouverture)}</td><td>{date(c.echeance)}</td><td>{c.prolongation ? date(c.prolongation) : "—"}</td>
+        <td>{c.exercice}</td><td>{periode(c.periode)}</td><td data-type={c.type}>{typeCampagne(c)}</td><td>{date(c.ouverture)}</td><td>{date(c.echeance)}</td><td>{c.prolongation ? date(c.prolongation) : "—"}</td>
         <td><span className={`badge text-bg-${COULEURS_ETAT[c.etat] || "secondary"}`}>{t(ETATS_CAMPAGNE[c.etat] || c.etat)}</span></td>
         {avecPortee && <td>{c.nationale ? t("NexIA School (national)") : c.auteur || c.departement || c.region}</td>}
         <td className="text-end">{peutModifier(c) && <button type="button" className="btn btn-sm btn-link" onClick={() => onModifier(c)}>{t("Modifier")}</button>}</td>
@@ -102,7 +105,7 @@ export function CampagnesDelegation() {
       setF(null); recharger()
     } catch (x) { setMsg({ type: "danger", texte: x.message }) } finally { setOccupe(false) }
   }
-  const modifier = (c) => { setMsg({ type: "", texte: "" }); setF({ id: c.id, exercice: c.exercice, periode: c.periode, ouverture: c.ouverture, echeance: c.echeance,
+  const modifier = (c) => { setMsg({ type: "", texte: "" }); setF({ id: c.id, exercice: c.exercice, periode: c.periode, type: c.type, ouverture: c.ouverture, echeance: c.echeance,
     prolongation: c.prolongation || "", ouvert: c.ouvert, alertes: c.alertes_jours.join(", ") }); window.scrollTo({ top: 0, behavior: "smooth" }) }
   return (
     <>

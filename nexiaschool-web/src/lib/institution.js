@@ -36,6 +36,17 @@ export const INDICATEURS = [
   ["assiduite_eleves", "Assiduité des élèves"],
 ]
 
+/** Indicateurs des fiches des évaluations régionales (taux de réussite calculé sur les présents). */
+export const INDICATEURS_ER = [
+  ["reussite_filles", "Taux de réussite des filles"],
+  ["reussite_garcons", "Taux de réussite des garçons"],
+  ["reussite_total", "Taux de réussite (ensemble)"],
+  ["presence", "Taux de présence"],
+]
+export const estRegionale = (x) => x?.type === "regionale"
+export const TYPES_CAMPAGNE = { pedagogique: "Couverture des programmes et assiduité", regionale: "Résultats des évaluations régionales" }
+export const typeCampagne = (c) => t(TYPES_CAMPAGNE[c?.type || "pedagogique"])
+
 /** Colonnes numériques d'une ligne de la fiche (page 2 : leçons ; page 3 : heures). */
 export const CHAMPS_LECONS = [
   ["prevues_t", "Prévues théorie"], ["prevues_p", "Prévues pratique"],
@@ -71,6 +82,8 @@ export const ligneVide = () => ({ classe: "", discipline: "", enseignant: "", so
 
 /** Brouillon complet à partir de ce que renvoie le serveur (champs absents → valeurs manquantes). */
 export function normaliserBrouillon(b = {}) {
+  if (b.type === "regionale") return { type: "regionale", lignes: b.lignes || [], sources: b.sources || {}, responsable: b.responsable || "",
+    observations: b.observations || "", difficultes: b.difficultes || "", recommandations: b.recommandations || "" }
   return {
     lignes: (b.lignes || []).map((l) => ({ ...ligneVide(), ...l })),
     synthese: { eleves: null, enseignants: null, classes: null, disciplines: null, ...(b.synthese || {}) },

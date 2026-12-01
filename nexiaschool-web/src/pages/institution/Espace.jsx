@@ -237,6 +237,8 @@ function ComparaisonVersions({ avant, apres, onFermer }) {
   )
 }
 
+const pct = (x) => (x?.den > 0 ? Math.round((10000 * x.num) / x.den) / 100 : null)
+
 function VueSynthese({ pub }) {
   if (!pub) return null
   const i = pub.indicateurs || {}
@@ -264,15 +266,23 @@ function Consolidation({ niveau }) {
         {c.manquants > 0 && <div className="alert alert-warning small">{t("Consolidation partielle : {v0} document(s) attendu(s) non reçu(s). Les données manquantes ne sont jamais comptées comme des zéros.", { v0: c.manquants })}</div>}
         <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Indicateurs consolidés (pondérés)")} — {c.perimetre}</h2>
           <TableIndicateurs indicateurs={c.indicateurs} consolide /></div></div>
-        {Object.keys(c.par_discipline || {}).length > 0 && <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Couverture par discipline")}</h2>
+        {c.campagne?.type === "regionale" && Object.keys(c.par_discipline || {}).length > 0 && <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Réussite par niveau d'examen et par matière")}</h2>
+          <div className="table-responsive"><table className="table table-sm reussite-par-matiere"><thead><tr><th>{t("Niveau — matière")}</th><th className="text-end">{t("Présents")}</th>
+            <th className="text-end">{t("Filles")}</th><th className="text-end">{t("Garçons")}</th><th className="text-end">{t("Ensemble")}</th></tr></thead>
+            <tbody>{Object.entries(c.par_discipline).sort().map(([d, x]) => <tr key={d}><td>{d}</td><td className="text-end">{nombre(x.reussite_total?.den)}</td>
+              <td className="text-end">{taux(pct(x.reussite_filles))}</td><td className="text-end">{taux(pct(x.reussite_garcons))}</td>
+              <td className="text-end fw-semibold">{taux(pct(x.reussite_total))}</td></tr>)}</tbody></table></div></div></div>}
+        {c.campagne?.type !== "regionale" && Object.keys(c.par_discipline || {}).length > 0 && <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Couverture par discipline")}</h2>
           <table className="table table-sm"><thead><tr><th>{t("Discipline")}</th><th className="text-end">{t("Théorie")}</th><th className="text-end">{t("Pratique")}</th><th className="text-end">{t("Heures théorie")}</th></tr></thead>
             <tbody>{Object.entries(c.par_discipline).sort().map(([d, x]) => <tr key={d}><td>{d}</td><td className="text-end">{taux(x.couverture_theorie?.taux)}</td>
               <td className="text-end">{taux(x.couverture_pratique?.taux)}</td><td className="text-end">{taux(x.heures_theorie?.taux)}</td></tr>)}</tbody></table></div></div>}
         <div className="card"><div className="card-body"><h2 className="h6">{t("Détail des documents comptés")}</h2>
-          <table className="table table-sm"><thead><tr><th>{t("Source")}</th><th>{t("Statut")}</th><th className="text-end">{t("Couverture théorie")}</th><th className="text-end">{t("Heures théorie")}</th><th /></tr></thead>
+          {(() => { const reg = c.campagne?.type === "regionale", k1 = reg ? "reussite_total" : "couverture_theorie", k2 = reg ? "presence" : "heures_theorie"; return (
+          <table className="table table-sm"><thead><tr><th>{t("Source")}</th><th>{t("Statut")}</th><th className="text-end">{reg ? t("Taux de réussite") : t("Couverture théorie")}</th>
+            <th className="text-end">{reg ? t("Taux de présence") : t("Heures théorie")}</th><th /></tr></thead>
             <tbody>{c.detail.map((x) => <tr key={x.fiche_id}><td>{x.nom}{x.nb_fiches ? ` (${t("{v0} fiches", { v0: x.nb_fiches })})` : ""}</td><td><BadgeStatut statut={x.statut} /></td>
-              <td className="text-end">{taux(x.indicateurs?.couverture_theorie?.taux)}</td><td className="text-end">{taux(x.indicateurs?.heures_theorie?.taux)}</td>
-              <td><Link className="small" to={`/institution/fiches/${x.fiche_id}`}>{t("Voir")}</Link></td></tr>)}</tbody></table></div></div>
+              <td className="text-end">{taux(x.indicateurs?.[k1]?.taux)}</td><td className="text-end">{taux(x.indicateurs?.[k2]?.taux)}</td>
+              <td><Link className="small" to={`/institution/fiches/${x.fiche_id}`}>{t("Voir")}</Link></td></tr>)}</tbody></table>) })()}</div></div>
       </>}
     </>
   )
@@ -338,9 +348,9 @@ function EditeurSynthese({ membre }) {
   useEffect(() => { if (f) setB(normaliserBrouillon(f.brouillon)) }, [f])
   const [campEtab] = useDonnees(() => (f ? rpc("inst_campagnes_lire", { p_niveau: f.niveau === "region" ? "departement" : "etablissement" }) : Promise.resolve([])), [f?.id])
   useEffect(() => {
-    const c = (campEtab || []).find((x) => x.exercice === f?.exercice && x.periode === f?.periode)
+    const c = (campEtab || []).find((x) => x.exercice === f?.exercice && x.periode === f?.periode && (x.type || "pedagogique") === (f?.campagne?.type || "pedagogique"))
     if (c) rpc("inst_consolidation", { p_campagne: c.id }).then(setConso).catch(() => setConso(null))
-  }, [campEtab, f?.exercice, f?.periode])
+  }, [campEtab, f?.exercice, f?.periode, f?.campagne?.type])
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!f || !b) return <Chargement />
   const modifiable = ["brouillon", "prete", "correction_demandee", "corrigee"].includes(f.statut) && peut(membre, "synthese")
