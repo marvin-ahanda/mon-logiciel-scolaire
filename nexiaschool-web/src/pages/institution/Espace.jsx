@@ -15,6 +15,7 @@ import { BadgeStatut, HistoriqueFiche, ListeAnomalies, Notifications, Piece, Sel
 import { LectureCourrier } from "./Etablissement.jsx"
 import { AccesExceptionnels, CampagnesDelegation } from "./Calendrier.jsx"
 import ResultatsDelegation from "./Resultats.jsx"
+import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
 
@@ -265,6 +266,7 @@ function Consolidation({ niveau }) {
       {!c ? (camp.id ? <Chargement /> : null) : <>
         <Compteurs items={[["Attendues", c.attendus], ["Reçues", c.recus, "primary"], ["Manquantes", c.manquants, c.manquants ? "danger" : ""],
           ["En attente de correction", c.en_correction, c.en_correction ? "warning" : ""], ["Fiches consolidées", c.nb_fiches], ["Observations", c.nb_observations]]} />
+        {c.campagne?.type === "regionale" && <BandeauRetraitRegionales delegation />}
         {c.manquants > 0 && <div className="alert alert-warning small">{t("Consolidation partielle : {v0} document(s) attendu(s) non reçu(s). Les données manquantes ne sont jamais comptées comme des zéros.", { v0: c.manquants })}</div>}
         <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Indicateurs consolidés (pondérés)")} — {c.perimetre}</h2>
           <TableIndicateurs indicateurs={c.indicateurs} consolide /></div></div>
@@ -338,7 +340,7 @@ function Syntheses({ membre }) {
         <tr key={c.id}><td>{c.exercice} — {periode(c.periode)}</td><td>{t("Échéance : ")}{date(c.echeance_effective)}</td>
           <td>{c.fiche ? <BadgeStatut statut={c.fiche.statut} /> : <span className="small text-muted">{t("Non commencée")}</span>}</td>
           <td className="text-end">{c.fiche ? <Link className="btn btn-sm btn-outline-primary" to={`/institution/synthese/${c.fiche.id}`}>{t("Ouvrir")}</Link>
-            : c.ouvert && peut(membre, "synthese") ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Préparer")}</button> : null}</td></tr>))}</tbody></table>
+            : c.ouvert && c.type !== "regionale" && peut(membre, "synthese") ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Préparer")}</button> : null}</td></tr>))}</tbody></table>
     </>
   )
 }
@@ -355,7 +357,7 @@ function EditeurSynthese({ membre }) {
   }, [campEtab, f?.exercice, f?.periode, f?.campagne?.type])
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!f || !b) return <Chargement />
-  const modifiable = ["brouillon", "prete", "correction_demandee", "corrigee"].includes(f.statut) && peut(membre, "synthese")
+  const modifiable = ["brouillon", "prete", "correction_demandee", "corrigee"].includes(f.statut) && peut(membre, "synthese") && f.campagne?.type !== "regionale"
   const enregistrer = async () => { setErr(""); try { await rpc("inst_fiche_enregistrer", { p_fiche: id, p_donnees: b }); setInfo(t("Enregistré.")) } catch (x) { setErr(x.message) } }
   async function publier() {
     setErr(""); setInfo("")
@@ -376,11 +378,12 @@ function EditeurSynthese({ membre }) {
       <Link className="small" to="/institution/synthese">← {t("Mes synthèses")}</Link>
       <div className="d-flex justify-content-between flex-wrap gap-2 mt-1"><h1 className="h4">{f.niveau === "region" ? t("Synthèse régionale") : t("Synthèse départementale")} — {periode(f.periode)} {f.exercice}</h1>
         <div className="d-flex gap-2"><BadgeStatut statut={f.statut} />
-          <button className="btn btn-sm btn-outline-secondary" onClick={() => synthesePdf({ fiche: f, donnees: modifiable ? b : pub.donnees, indicateurs: modifiable ? { ...conso, attendus: conso?.attendus } : pub.indicateurs, version: modifiable ? null : pub.version, publieLe: pub?.publie_le, publiePar: pub?.publie_par })}>{modifiable ? t("Aperçu PDF") : t("PDF")}</button></div></div>
+          {(modifiable || pub) && <button className="btn btn-sm btn-outline-secondary" onClick={() => synthesePdf({ fiche: f, donnees: modifiable ? b : pub.donnees, indicateurs: modifiable ? { ...conso, attendus: conso?.attendus } : pub.indicateurs, version: modifiable ? null : pub.version, publieLe: pub?.publie_le, publiePar: pub?.publie_par })}>{modifiable ? t("Aperçu PDF") : t("PDF")}</button>}</div></div>
       <Alerte>{err}</Alerte><Alerte type="success">{info}</Alerte>
+      {f.campagne?.type === "regionale" && <BandeauRetraitRegionales delegation />}
       <div className="card mb-3"><div className="card-body"><h2 className="h6">{modifiable ? t("Consolidation en direct (figée au moment de la publication)") : t("Consolidation publiée")}</h2>
         {modifiable ? (conso ? <><p className="small">{t("Documents reçus : {v0} sur {v1} attendus.", { v0: conso.recus, v1: conso.attendus })}</p><TableIndicateurs indicateurs={conso.indicateurs} consolide /></> : <p className="small text-muted">{t("Aucune donnée reçue pour cette période.")}</p>)
-          : <VueSynthese pub={pub} />}</div></div>
+          : pub ? <VueSynthese pub={pub} /> : <p className="small text-muted">{t("Aucune version publiée.")}</p>}</div></div>
       {modifiable && <div className="card mb-3"><div className="card-body">
         {[["observations", "Observations"], ["difficultes", "Difficultés"], ["recommandations", "Recommandations"]].map(([k, l]) => (
           <div className="mb-2" key={k}><label className="form-label small" htmlFor={`syn-${k}`}>{t(l)}</label>

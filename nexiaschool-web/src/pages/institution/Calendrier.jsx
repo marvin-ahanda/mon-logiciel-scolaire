@@ -49,7 +49,8 @@ export function FormulaireCampagne({ valeur, setValeur, annees = [], onEnregistr
           {Object.keys(PERIODES).map((k) => <option key={k} value={k}>{periode(k)}</option>)}</select></div>
       <div className="col-sm-8 col-lg-4"><label className="form-label small" htmlFor="camp-type">{t("Type de fiche")}</label>
         <select id="camp-type" className="form-select form-select-sm" disabled={!!f.id} value={f.type || "pedagogique"} onChange={maj("type")}>
-          {Object.keys(TYPES_CAMPAGNE).map((k) => <option key={k} value={k}>{t(TYPES_CAMPAGNE[k])}</option>)}</select></div>
+          {Object.keys(TYPES_CAMPAGNE).filter((k) => k !== "regionale" || f.type === "regionale").map((k) => <option key={k} value={k}>{t(TYPES_CAMPAGNE[k])}</option>)}</select>
+        <div className="form-text">{t("Les résultats des évaluations régionales sont calculés automatiquement à partir des notes : plus de campagne de saisie.")}</div></div>
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-ouverture">{t("Ouverture")} *</label>
         <input id="camp-ouverture" type="date" className="form-control form-control-sm" value={f.ouverture} onChange={maj("ouverture")} /></div>
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-echeance">{t("Échéance")} *</label>
@@ -80,7 +81,7 @@ export function TableauCampagnes({ campagnes, onModifier, peutModifier = () => t
         <td>{c.exercice}</td><td>{periode(c.periode)}</td><td data-type={c.type}>{typeCampagne(c)}</td><td>{date(c.ouverture)}</td><td>{date(c.echeance)}</td><td>{c.prolongation ? date(c.prolongation) : "—"}</td>
         <td><span className={`badge text-bg-${COULEURS_ETAT[c.etat] || "secondary"}`}>{t(ETATS_CAMPAGNE[c.etat] || c.etat)}</span></td>
         {avecPortee && <td>{c.nationale ? t("NexIA School (national)") : c.auteur || c.departement || c.region}</td>}
-        <td className="text-end">{peutModifier(c) && <button type="button" className="btn btn-sm btn-link" onClick={() => onModifier(c)}>{t("Modifier")}</button>}</td>
+        <td className="text-end">{peutModifier(c) && c.type !== "regionale" && <button type="button" className="btn btn-sm btn-link" onClick={() => onModifier(c)}>{t("Modifier")}</button>}</td>
       </tr>)}</tbody>
     </table></div>
   )

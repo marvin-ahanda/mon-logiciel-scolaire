@@ -3,6 +3,29 @@
 -- « regionale », distincte des fiches pédagogiques), synthèse départementale et consolidation régionale (DRES).
 -- Suite du scénario du pilotage institutionnel et des campagnes des délégations (mêmes comptes : E1, D1N, R1, P).
 reset role;
+-- 0069 a retiré la saisie manuelle : ce scénario reconstitue l'historique tel qu'il était établi avant le retrait, en
+-- rendant temporairement aux fonctions d'origine (_hist_*) leur nom public ; scenario_retrait_regionales.sql rétablit et
+-- vérifie ensuite le retrait.
+create or replace function pg_temp.permuter_saisie_regionale(p_historique boolean) returns void language plpgsql as $$
+declare f text; n text;
+begin
+  foreach f in array array['er_campagne_enregistrer(integer, date, date)', 'er_fiche_ouvrir(uuid, uuid)', 'er_fiche_enregistrer(uuid, jsonb, boolean)',
+    'er_fiche_rouvrir(uuid)', 'er_fiche_publier(uuid)', 'er_fiche_renvoyer(uuid, text)', 'er_departement_publier(uuid, uuid, text)',
+    'er_etablissement_publier(uuid, jsonb)', 'inst_campagne_enregistrer(jsonb)', 'console_inst_campagne(jsonb)', 'inst_fiche_preparer(uuid)',
+    'inst_synthese_preparer(uuid)', 'inst_fiche_publier(uuid, boolean)', 'inst_fiche_enregistrer(uuid, jsonb, boolean)'] loop
+    n := split_part(f, '(', 1);
+    if p_historique then
+      execute format('alter function public.%s rename to %I', f, n || '_retire');
+      execute format('alter function public.%s rename to %I', '_hist_' || f, n);
+      execute format('grant execute on function public.%s to authenticated', f);
+    else
+      execute format('revoke execute on function public.%s from public, anon, authenticated', f);
+      execute format('alter function public.%s rename to %I', f, '_hist_' || n);
+      execute format('alter function public.%s rename to %I', n || '_retire' || substr(f, length(n) + 1), n);
+    end if;
+  end loop;
+end $$;
+select pg_temp.permuter_saisie_regionale(true) \g /dev/null
 select id as ex1 from public.exercices where etablissement_id = :'etab1' and actif \gset
 insert into public.sections (etablissement_id, libelle) values (:'etab1', 'Francophone ER') returning id as sec_fr \gset
 insert into public.sections (etablissement_id, libelle) values (:'etab1', 'Anglophone ER') returning id as sec_en \gset
@@ -191,3 +214,4 @@ select pg_temp.verifier((:'rcr'::jsonb ->> 'recus')::int = 1 and (:'rcr'::jsonb 
   and ((:'rcr'::jsonb -> 'synthese' -> 'presents' ->> 'total')::int = 23),
   'DRES : consolidation régionale des évaluations régionales (taux et effectifs présents)');
 reset role;
+select pg_temp.permuter_saisie_regionale(false) \g /dev/null

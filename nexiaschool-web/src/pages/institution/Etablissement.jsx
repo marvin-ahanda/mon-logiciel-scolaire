@@ -11,6 +11,7 @@ import { courrierPdf, fichePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
 import { rpc } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
+import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 import { BadgeStatut, ChoixLocalisation, HistoriqueFiche, ListeAnomalies, Notifications, Piece, TableIndicateurs, VueFiche, deposerPiece, taux } from "./Composants.jsx"
 
 const MODIFIABLES = ["brouillon", "prete", "correction_demandee", "corrigee"]
@@ -93,7 +94,7 @@ function MesFiches({ historique = false }) {
             <td>{c.fiche?.version || "—"}</td>
             <td className="text-end">{c.fiche ? <Link className="btn btn-sm btn-outline-primary" to={`/fiches-statistiques/${c.fiche.id}`}>{t("Ouvrir")}</Link>
               : c.etat === "a_venir" ? <span className="small text-muted">{t("À venir")}</span>
-              : c.ouvert ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Nouvelle fiche")}</button> : null}</td>
+              : c.ouvert && c.type !== "regionale" ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Nouvelle fiche")}</button> : null}</td>
           </tr>))}</tbody></table></div>}
     </>
   )
@@ -139,7 +140,9 @@ function EditeurFiche() {
 
   if (erreur && !fiche) return <Alerte>{erreur}</Alerte>
   if (!fiche || !b) return <Chargement />
-  const modifiable = MODIFIABLES.includes(fiche.statut) && version === null
+  // évaluations régionales : saisie manuelle retirée (résultats automatiques), fiches existantes en lecture seule
+  const regionale = b.type === "regionale"
+  const modifiable = MODIFIABLES.includes(fiche.statut) && version === null && !regionale
   const pub = fiche.publiee
   const ligne = (i, k, v) => modifier({ ...b, lignes: b.lignes.map((l, j) => (j === i ? { ...l, [k]: v } : l)) })
   const n = compterAnomalies(ind?.anomalies)
@@ -157,7 +160,6 @@ function EditeurFiche() {
   async function repondre() {
     try { await rpc("inst_fiche_commenter", { p_fiche: id, p_texte: reponse }); setReponse(""); charger() } catch (x) { setErreur(x.message) }
   }
-  const regionale = b.type === "regionale"
   const pdfRegional = async (donnees) => {
     const [{ ficheRegionalePdf }, { image }] = await Promise.all([import("../../lib/fichesRegionales.js"), import("../../lib/bulletinPdf.js")])
     await ficheRegionalePdf({ etablissement, logo: logoUrl ? await image(logoUrl) : null,
@@ -186,7 +188,8 @@ function EditeurFiche() {
         </div>
       </div>
       <Alerte>{erreur}</Alerte><Alerte type="success">{info}</Alerte>
-      {fiche.statut === "correction_demandee" && <div className="alert alert-warning">{t("Correction demandée par la délégation : voyez le commentaire ci-dessous, corrigez puis republiez.")}</div>}
+      {regionale && <BandeauRetraitRegionales />}
+      {fiche.statut === "correction_demandee" && !regionale && <div className="alert alert-warning">{t("Correction demandée par la délégation : voyez le commentaire ci-dessous, corrigez puis republiez.")}</div>}
 
       {modifiable ? (
         <>
