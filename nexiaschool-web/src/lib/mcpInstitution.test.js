@@ -22,8 +22,10 @@ describe("MCP des délégations", () => {
     expect(noms).toEqual(OUTILS_INSTITUTION.map((o) => o.name))
     for (const interdit of ["saisir_notes", "enregistrer_paiement", "ajouter_eleve", "importer_donnees"]) expect(noms).not.toContain(interdit)
     const ecriture = r.result.tools.filter((o) => !o.annotations?.readOnlyHint).map((o) => o.name)
-    expect(ecriture.sort()).toEqual(["archiver_courrier", "envoyer_courrier", "marquer_courrier_lu", "marquer_notifications_lues", "relancer", "repondre_courrier"])
-    for (const n of ["envoyer_courrier", "repondre_courrier", "archiver_courrier", "relancer"])
+    expect(ecriture.sort()).toEqual(["accorder_acces_exceptionnel", "archiver_courrier", "commenter_fiche", "demander_correction", "enregistrer_campagne", "envoyer_courrier",
+      "marquer_courrier_lu", "marquer_fiche_examinee", "marquer_notifications_lues", "publier_synthese", "rediger_synthese", "relancer", "repondre_courrier", "retirer_acces_exceptionnel"])
+    for (const n of ["envoyer_courrier", "repondre_courrier", "archiver_courrier", "relancer", "commenter_fiche", "demander_correction", "marquer_fiche_examinee",
+      "rediger_synthese", "publier_synthese", "enregistrer_campagne", "accorder_acces_exceptionnel", "retirer_acces_exceptionnel"])
       expect(OUTILS_INSTITUTION.find((o) => o.name === n).inputSchema.properties.confirmer.default).toBe(false)
   })
   it("envoie les actions à api_institution_actions, telles quelles", async () => {
@@ -31,6 +33,9 @@ describe("MCP des délégations", () => {
     const args = { objet: "Réunion", texte: "Le 10.", destinataires: ["Lycée de Biyem-Assi"] }
     await traiter(requete({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "envoyer_courrier", arguments: args } }))
     expect(appels).toEqual([{ nom: "api_institution_actions", corps: { p_cle: CLE, p_outil: "envoyer_courrier", p_args: args } }])
+    appels.length = 0
+    await traiter(requete({ jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "publier_synthese", arguments: { periode: "t1" } } }))
+    expect(appels).toEqual([{ nom: "api_institution_actions", corps: { p_cle: CLE, p_outil: "publier_synthese", p_args: { periode: "t1" } } }])
   })
   it("indique dans le contexte si l'accès autorise les actions", async () => {
     reponse = { perimetre: "DDES", lecture_seule: true, donnees: { delegation: "DDES", actions_autorisees: true, role: "titulaire" } }
