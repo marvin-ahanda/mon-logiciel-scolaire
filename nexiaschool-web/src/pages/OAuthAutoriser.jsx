@@ -31,10 +31,11 @@ function Cadre({ children }) {
 export default function OAuthAutoriser() {
   const { search, pathname } = useLocation()
   const naviguer = useNavigate()
-  const { pret, session, profil, etablissement, sansEtablissement, enseignant } = useSession()
+  const { pret, session, profil, etablissement, sansEtablissement, enseignant, institution } = useSession()
   const q = useMemo(() => Object.fromEntries(new URLSearchParams(search)), [search])
   const [client, setClient] = useState(null), [erreur, setErreur] = useState(""), [envoi, setEnvoi] = useState(false)
   const [ecriture, setEcriture] = useState(() => /ecriture/.test(q.scope || ""))
+  const [actions, setActions] = useState(false)
 
   const invalide = q.response_type !== "code" ? t("Requête invalide (response_type=code attendu).") :
     !q.client_id || !q.redirect_uri ? t("Requête invalide : client_id et redirect_uri sont obligatoires.") :
@@ -67,6 +68,19 @@ export default function OAuthAutoriser() {
                                                            p_methode: q.code_challenge_method })
       retour({ code: r.code })
     } catch (e) { setErreur(e.message); setEnvoi(false) }
+  }
+  // Délégation (DDES, DRES) : accès avec les droits du membre connecté, limité à sa circonscription
+  async function autoriserDelegation() {
+    setEnvoi(true); setErreur("")
+    try {
+      const r = await rpc("oauth_autoriser_delegation", { p_client_id: q.client_id, p_redirect_uri: q.redirect_uri, p_code_challenge: q.code_challenge,
+                                                          p_methode: q.code_challenge_method, p_actions: actions })
+      retour({ code: r.code })
+    } catch (e) { setErreur(e.message); setEnvoi(false) }
+  }
+  function seConnecterDelegation() {
+    memoriserRetour(pathname + search)
+    naviguer("/institution/connexion")
   }
   function seConnecterEnseignant() {
     memoriserRetour(pathname + search)
@@ -134,11 +148,42 @@ export default function OAuthAutoriser() {
       </div>
     </Cadre>
   )
+  if (session && institution) return (
+    <Cadre>
+      <h2 className="h5">{client.nom}{t(" demande l'accès à votre espace")}</h2>
+      {institution.membre && <p className="small text-muted">{t("Connecté en tant que ")}<strong>{[institution.membre.prenom, institution.membre.nom].filter(Boolean).join(" ")}</strong>
+        {" "}— {institution.delegation?.nom}.{" "}
+        <button className="btn btn-link btn-sm p-0 align-baseline" onClick={async () => { await supabase.auth.signOut() }}>{t("Changer de compte")}</button></p>}
+      <Alerte>{erreur}</Alerte>
+      {!institution.membre ? (
+        <div className="alert alert-warning">{t("Votre délégation n'est pas encore validée : l'accès d'un assistant d'IA sera possible après validation.")}</div>
+      ) : (
+        <>
+          <p className="mb-1">{t("Cette application pourra, avec ")}<strong>{t("vos droits")}</strong>{t(", pour votre circonscription seulement :")}</p>
+          <ul className="small">
+            <li>{t("consulter les statuts de transmission, les indicateurs consolidés, les fiches reçues, les courriers et les résultats scolaires autorisés pour votre délégation ;")}</li>
+            {actions && <li>{t("agir en votre nom (envoyer ou répondre à un courrier, relancer, commenter ou renvoyer une fiche, préparer et publier une synthèse…), toujours après un récapitulatif que vous confirmez.")}</li>}
+          </ul>
+          <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="actions-delegation" checked={actions} onChange={(e) => setActions(e.target.checked)} />
+            <label className="form-check-label" htmlFor="actions-delegation">{t("Autoriser aussi les actions (pas seulement la consultation)")}</label></div>
+          <p className="small text-muted">{t("Aucun nom d'élève n'est transmis. Les données consultées seront transmises à ")}{client.nom}{t(". Vous pourrez retirer cet accès à tout moment dans « IA & API ».")}</p>
+          <div className="d-flex gap-2">
+            <button className="btn btn-primary flex-grow-1" disabled={envoi} onClick={autoriserDelegation}>{envoi ? t("Autorisation…") : t("Autoriser")}</button>
+            <button className="btn btn-outline-secondary" disabled={envoi} onClick={() => retour({ error: "access_denied", error_description: t("Accès refusé par l'utilisateur") })}>{t("Refuser")}</button>
+          </div>
+        </>
+      )}
+    </Cadre>
+  )
   if (!session || (!profil && !sansEtablissement)) return (
     <Cadre>
       <p><strong>{client.nom}</strong>{t(" souhaite accéder à votre espace NexIA School. Connectez-vous d'abord.")}</p>
       <Alerte>{erreur}</Alerte>
       {blocParent}
+      <div className="border rounded p-3 mb-3">
+        <h2 className="h6">{t("Délégation départementale ou régionale (DDES, DRES) ?")}</h2>
+        <button className="btn btn-outline-primary w-100" onClick={seConnecterDelegation}>{t("Me connecter à l'espace de ma délégation")}</button>
+      </div>
       <div className="border rounded p-3 mb-3">
         <h2 className="h6">{t("Enseignant SmartEval (sans établissement) ?")}</h2>
         <button className="btn btn-outline-primary w-100" onClick={seConnecterEnseignant}>{t("Me connecter à mon espace SmartEval")}</button>

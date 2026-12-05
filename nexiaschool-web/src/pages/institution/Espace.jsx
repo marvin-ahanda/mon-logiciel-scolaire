@@ -495,33 +495,52 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
   )
 }
 
-/** IA & API : clés de lecture seule (préfixe nxd_), catégories de données autorisées, historique des appels. */
+/** IA & API : connexion OAuth (coller l'adresse) ou clés « nxd_ », droits (consultation ou actions), catégories autorisées, historique des appels. */
 function IaApi() {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_ia_cles"), [])
-  const [cle, setCle] = useState(""), [libelle, setLibelle] = useState(""), [err, setErr] = useState("")
+  const [cle, setCle] = useState(""), [libelle, setLibelle] = useState(""), [actions, setActions] = useState(false), [err, setErr] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
+  const acces = [...(d.applications || []), ...d.cles]
+  async function revoquer(a) {
+    if (!confirm(a.type === "oauth" ? t("Déconnecter cette application ? Elle ne pourra plus accéder à votre espace.") : t("Révoquer cette clé ?"))) return
+    setErr(""); try { await rpc("inst_ia_revoquer", { p_id: a.id }); recharger() } catch (x) { setErr(x.message) }
+  }
   return (
     <>
       <h1 className="h4">{t("IA & API")}</h1>
-      <p className="small">{t("Connectez votre assistant d'IA (client compatible MCP) pour interroger, en lecture seule, les données de votre circonscription : statuts de transmission, indicateurs consolidés. L'assistant ne peut ni publier, ni modifier, ni valider, ni envoyer.")}</p>
+      <p className="small">{t("Connectez votre assistant d'IA (Claude, ChatGPT, Grok…) à votre espace pour l'interroger en langage naturel sur votre circonscription. Il agit avec vos droits, et vous choisissez s'il peut seulement consulter ou aussi agir ; toute action vous est d'abord présentée pour confirmation.")}</p>
       <p className="small text-muted">{t("Les requêtes de l'assistant sont traitées par le fournisseur d'IA que vous choisissez, selon son propre contrat et sa propre facturation ; un transfert de données hors du Cameroun doit être vérifié au regard de la loi applicable. Aucun nom d'élève n'est transmis.")}</p>
       <Alerte>{err}</Alerte>
-      {cle && <div className="alert alert-warning"><div className="small mb-1">{t("Votre clé (affichée une seule fois) :")}</div>
-        <div className="input-group input-group-sm"><input className="form-control font-monospace" readOnly value={cle} aria-label={t("Clé")} onFocus={(e) => e.target.select()} />
-          <Copier texte={cle} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
-        <div className="small mt-2">{t("Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessous et utilisez cette clé comme jeton « Bearer ».")}</div></div>}
       <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("1. Claude, ChatGPT… : collez simplement l'adresse")}</h2>
         <label className="small mb-1" htmlFor="adresse-mcp">{t("Adresse du serveur MCP : ")}</label>
         <div className="input-group input-group-sm mb-2" style={{ maxWidth: 520 }}><input id="adresse-mcp" className="form-control font-monospace" readOnly value={URL_MCP} onFocus={(e) => e.target.select()} />
           <Copier texte={URL_MCP} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
-        <div className="small mb-2">{t("Catégories de données autorisées par l'administrateur : ")}{d.categories.map((c) => t(CATEGORIES_IA[c] || c)).join(", ")}</div>
-        <div className="d-flex gap-2"><input className="form-control form-control-sm w-auto" maxLength={80} aria-label={t("Nom de la clé")} placeholder={t("Nom de la clé")} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
-          <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { setCle(await rpc("inst_ia_creer_cle", { p_libelle: libelle })); recharger() } catch (x) { setErr(x.message) } }}>{t("Créer une clé")}</button></div>
+        <ol className="small mb-0">
+          <li>{t("Dans Claude : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé » ; nommez-le NexIA School et collez l'adresse.")}</li>
+          <li>{t("Cliquez sur « Se connecter » : la page NexIA School s'ouvre ; connectez-vous avec le compte de votre délégation.")}</li>
+          <li>{t("Cochez « Autoriser aussi les actions » si vous voulez que l'assistant puisse agir pour vous, puis « Autoriser ». Aucune clé à copier.")}</li>
+        </ol>
       </div></div>
-      <table className="table table-sm"><thead><tr><th>{t("Clé")}</th><th>{t("Créée le")}</th><th>{t("Expire le")}</th><th>{t("Dernier usage")}</th><th /></tr></thead>
-        <tbody>{d.cles.map((k) => <tr key={k.id}><td>{k.libelle || "—"} <code className="small">{k.apercu}</code></td><td>{date(k.cree_le)}</td><td>{date(k.expire_le)}</td><td>{k.dernier_usage ? dateHeure(k.dernier_usage) : "—"}</td>
-          <td>{k.revoque_le ? <span className="small text-muted">{t("révoquée")}</span> : <button className="btn btn-sm btn-outline-danger" onClick={async () => { await rpc("inst_ia_revoquer", { p_id: k.id }); recharger() }}>{t("Révoquer")}</button>}</td></tr>)}</tbody></table>
+      <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("2. Grok et autres assistants : clé personnelle")}</h2>
+        <p className="small mb-2">{t("Si votre assistant demande une clé (jeton « Bearer ») plutôt qu'une connexion, créez-en une ici et donnez-lui l'adresse ci-dessus avec cette clé.")}</p>
+        {cle && <div className="alert alert-warning"><div className="small mb-1">{t("Votre clé (affichée une seule fois) :")}</div>
+          <div className="input-group input-group-sm"><input className="form-control font-monospace" readOnly value={cle} aria-label={t("Clé")} onFocus={(e) => e.target.select()} />
+            <Copier texte={cle} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
+          <div className="small mt-2">{t("Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessus et utilisez cette clé comme jeton « Bearer ».")}</div></div>}
+        <div className="d-flex flex-wrap gap-2 align-items-center"><input className="form-control form-control-sm w-auto" maxLength={80} aria-label={t("Nom de la clé")} placeholder={t("Nom de la clé (ex. Grok)")} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
+          <div className="form-check small mb-0"><input className="form-check-input" type="checkbox" id="cle-actions" checked={actions} onChange={(e) => setActions(e.target.checked)} />
+            <label className="form-check-label" htmlFor="cle-actions">{t("Autoriser aussi les actions")}</label></div>
+          <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { setCle(await rpc("inst_ia_creer_cle", { p_libelle: libelle, p_actions: actions })); setLibelle(""); setActions(false); recharger() } catch (x) { setErr(x.message) } }}>{t("Créer une clé")}</button></div>
+      </div></div>
+      <div className="small mb-2">{t("Catégories de données autorisées par l'administrateur : ")}{d.categories.map((c) => t(CATEGORIES_IA[c] || c)).join(", ")}</div>
+      <h2 className="h6">{t("Accès")}</h2>
+      <div className="table-responsive"><table className="table table-sm"><thead><tr><th>{t("Accès")}</th><th>{t("Type")}</th><th>{t("Droits")}</th><th>{t("Créé le")}</th><th>{t("Expire le")}</th><th>{t("Dernier usage")}</th><th /></tr></thead>
+        <tbody>{acces.map((k) => <tr key={k.id}><td>{k.libelle || "—"} {k.apercu && <code className="small">{k.apercu}</code>}</td><td>{k.type === "oauth" ? t("Application connectée") : t("Clé")}</td>
+          <td>{k.actions ? t("Consultation et actions") : t("Consultation")}</td><td>{date(k.cree_le)}</td><td>{date(k.expire_le)}</td><td>{k.dernier_usage ? dateHeure(k.dernier_usage) : "—"}</td>
+          <td>{k.revoque_le ? <span className="small text-muted">{t("révoquée")}</span> : <button className="btn btn-sm btn-outline-danger" onClick={() => revoquer(k)}>{k.type === "oauth" ? t("Déconnecter") : t("Révoquer")}</button>}</td></tr>)}</tbody></table></div>
       <h2 className="h6">{t("Derniers appels")}</h2>
       <ul className="small">{d.appels.map((a, i) => <li key={i}>{dateHeure(a.le)} · {a.outil} · {a.resultat}</li>)}</ul>
     </>

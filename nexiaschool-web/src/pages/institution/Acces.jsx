@@ -6,6 +6,7 @@ import { Link, useNavigate } from "react-router-dom"
 import { Alerte } from "../../composants/Communs.jsx"
 import { dateHeure } from "../../lib/format.js"
 import { statutDemande } from "../../lib/institution.js"
+import { consommerRetour } from "../../lib/retour.js"
 import { useSession } from "../../Session.jsx"
 import { connexionEmail, creerCompteEmail, rpc, supabase, messageErreur } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
@@ -70,7 +71,7 @@ export function ConnexionDelegue() {
   const { session, institution } = useSession()
   const naviguer = useNavigate()
   const [email, setEmail] = useState(""), [mdp, setMdp] = useState(""), [erreur, setErreur] = useState(""), [info, setInfo] = useState(""), [envoi, setEnvoi] = useState(false)
-  useEffect(() => { if (session && institution !== undefined) naviguer("/institution", { replace: true }) }, [session, institution, naviguer])
+  useEffect(() => { if (session && institution !== undefined) naviguer(consommerRetour() || "/institution", { replace: true }) }, [session, institution, naviguer])
   async function valider(e) {
     e.preventDefault(); setErreur(""); setEnvoi(true)
     try {

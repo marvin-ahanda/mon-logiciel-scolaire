@@ -399,5 +399,6 @@ reset role;
 \ir scenario_resultats_parite.sql
 \ir scenario_resultats_acces.sql
 \ir scenario_resultats_mcp.sql
+\ir scenario_oauth_delegations.sql
 \ir scenario_console_comptes.sql
 \echo SCÉNARIO TERMINÉ
