@@ -1,6 +1,7 @@
-// Serveur MCP : une clé « nxd_… » (délégation) n'ouvre que des outils de lecture, tous servis par api_institution.
+// Serveur MCP : une clé « nxd_… » (délégation) ouvre les outils de consultation (api_institution) et les actions (api_institution_actions),
+// jamais les outils d'un établissement.
 import { afterEach, describe, expect, it } from "vitest"
-import { OUTILS_INSTITUTION, remplacerFetch, traiter } from "../../supabase/functions/mcp/index.ts"
+import { ACTIONS_INSTITUTION, OUTILS_INSTITUTION, remplacerFetch, traiter } from "../../supabase/functions/mcp/index.ts"
 import { compterAnomalies, lireValeur, normaliserBrouillon, sourceValeur, tauxLigne } from "./institution.js"
 
 const CLE = "nxd_" + "c".repeat(48)
@@ -15,12 +16,29 @@ const requete = (corps, cle = CLE) => new Request("https://exemple.test/mcp", {
   method: "POST", headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" }, body: JSON.stringify(corps) })
 
 describe("MCP des délégations", () => {
-  it("ne propose que des outils en lecture seule, sans outil d'établissement", async () => {
+  it("propose consultation et actions de délégation, sans outil d'établissement", async () => {
     const r = await (await traiter(requete({ jsonrpc: "2.0", id: 1, method: "tools/list" }))).json()
     const noms = r.result.tools.map((o) => o.name)
     expect(noms).toEqual(OUTILS_INSTITUTION.map((o) => o.name))
-    expect(r.result.tools.every((o) => o.annotations?.readOnlyHint)).toBe(true)
-    for (const interdit of ["saisir_notes", "enregistrer_paiement", "publier", "repondre_courrier"]) expect(noms).not.toContain(interdit)
+    for (const interdit of ["saisir_notes", "enregistrer_paiement", "ajouter_eleve", "importer_donnees"]) expect(noms).not.toContain(interdit)
+    const ecriture = r.result.tools.filter((o) => !o.annotations?.readOnlyHint).map((o) => o.name)
+    expect(ecriture.sort()).toEqual(["archiver_courrier", "envoyer_courrier", "marquer_courrier_lu", "marquer_notifications_lues", "relancer", "repondre_courrier"])
+    for (const n of ["envoyer_courrier", "repondre_courrier", "archiver_courrier", "relancer"])
+      expect(OUTILS_INSTITUTION.find((o) => o.name === n).inputSchema.properties.confirmer.default).toBe(false)
+  })
+  it("envoie les actions à api_institution_actions, telles quelles", async () => {
+    for (const n of ACTIONS_INSTITUTION) expect(OUTILS_INSTITUTION.some((o) => o.name === n)).toBe(true)
+    const args = { objet: "Réunion", texte: "Le 10.", destinataires: ["Lycée de Biyem-Assi"] }
+    await traiter(requete({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "envoyer_courrier", arguments: args } }))
+    expect(appels).toEqual([{ nom: "api_institution_actions", corps: { p_cle: CLE, p_outil: "envoyer_courrier", p_args: args } }])
+  })
+  it("indique dans le contexte si l'accès autorise les actions", async () => {
+    reponse = { perimetre: "DDES", lecture_seule: true, donnees: { delegation: "DDES", actions_autorisees: true, role: "titulaire" } }
+    const r = await (await traiter(requete({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "contexte", arguments: {} } }))).json()
+    expect(appels.map((a) => a.nom)).toEqual(["api_institution", "api_institution_actions"])
+    expect(appels[1].corps.p_outil).toBe("droits")
+    expect(JSON.parse(r.result.content[0].text)).toMatchObject({ lecture_seule: false, droits: { actions_autorisees: true } })
+    reponse = { perimetre: "Délégation départementale — Mfoundi", periode: "T1 2026-2027", nb_fiches_utilisees: 2, lecture_seule: true, donnees: {} }
   })
   it("refuse un outil d'écriture sans rien appeler", async () => {
     const r = await (await traiter(requete({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "saisir_notes", arguments: {} } }))).json()
@@ -55,9 +73,10 @@ describe("MCP des délégations", () => {
     const init = await (await traiter(requete({ jsonrpc: "2.0", id: 9, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
     expect(init.result.instructions).toMatch(/resultats_scolaires/)
   })
-  it("annonce la lecture seule et l'absence de mandat officiel dès l'initialisation", async () => {
+  it("annonce l'aperçu avant toute action et l'absence de mandat officiel dès l'initialisation", async () => {
     const r = await (await traiter(requete({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
-    expect(r.result.instructions).toMatch(/LECTURE SEULE/)
+    expect(r.result.instructions).toMatch(/confirmer=true qu'après son accord explicite/)
+    expect(r.result.instructions).toMatch(/actions_autorisees/)
     expect(r.result.instructions).toMatch(/non mandaté par le MINESEC/)
     expect(appels[0].nom).toBe("api_institution")
   })
