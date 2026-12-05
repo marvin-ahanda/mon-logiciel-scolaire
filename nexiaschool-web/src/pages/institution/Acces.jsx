@@ -9,7 +9,7 @@ import { statutDemande } from "../../lib/institution.js"
 import { consommerRetour } from "../../lib/retour.js"
 import { useSession } from "../../Session.jsx"
 import { connexionEmail, creerCompteEmail, rpc, supabase, messageErreur } from "../../supabase.js"
-import { t } from "../../i18n.jsx"
+import { t, traduireErreur } from "../../i18n.jsx"
 import { BoutonGoogle, Carte } from "../Acces.jsx"
 import { ChoixLocalisation, deposerPiece } from "./Composants.jsx"
 
@@ -71,12 +71,22 @@ export function ConnexionDelegue() {
   const { session, institution } = useSession()
   const naviguer = useNavigate()
   const [email, setEmail] = useState(""), [mdp, setMdp] = useState(""), [erreur, setErreur] = useState(""), [info, setInfo] = useState(""), [envoi, setEnvoi] = useState(false)
+  const [code, setCode] = useState(""), [erreurCode, setErreurCode] = useState("")
   useEffect(() => { if (session && institution !== undefined) naviguer(consommerRetour() || "/institution", { replace: true }) }, [session, institution, naviguer])
   async function valider(e) {
     e.preventDefault(); setErreur(""); setEnvoi(true)
     try {
       await connexionEmail(email, mdp)
     } catch (x) { setErreur(t(x.message)) } finally { setEnvoi(false) }
+  }
+  async function validerCode(e) {
+    e.preventDefault(); setErreurCode(""); setEnvoi(true)
+    try {
+      const r = await rpc("connexion_collaborateur", { p_code: code })
+      if (r.erreur) { setCode(""); return setErreurCode(traduireErreur(r.erreur)) }
+      const { error } = await supabase.auth.signInWithPassword({ email: r.email, password: r.secret })
+      if (error) setErreurCode(t("Connexion impossible pour le moment. Réessayez."))
+    } catch (x) { setErreurCode(x.message) } finally { setEnvoi(false) }
   }
   async function oublie() {
     setErreur(""); setInfo("")
@@ -97,6 +107,16 @@ export function ConnexionDelegue() {
           <input className="form-control" id="dc-mdp" type="password" value={mdp} onChange={(e) => setMdp(e.target.value)} required autoComplete="current-password" /></div>
         <button type="button" className="btn btn-link btn-sm p-0 mb-3" onClick={oublie}>{t("Mot de passe oublié ?")}</button>
         <button className="btn btn-primary w-100" disabled={envoi}>{envoi ? t("Connexion…") : t("Se connecter")}</button>
+      </form>
+      <hr />
+      <h2 className="h6">{t("Collaborateur d'une délégation ?")}</h2>
+      <p className="small text-muted">{t("Saisissez le code d'accès que le titulaire de votre délégation vous a remis.")}</p>
+      <Alerte>{erreurCode}</Alerte>
+      <form onSubmit={validerCode} className="mb-2">
+        <label className="form-label" htmlFor="dc-code">{t("Code d'accès")}</label>
+        <input className="form-control font-monospace text-uppercase mb-2" id="dc-code" value={code} onChange={(e) => setCode(e.target.value)} required
+          autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXXXX-XXXXXXXX" maxLength={24} />
+        <button className="btn btn-outline-primary w-100" disabled={envoi}>{t("Se connecter avec mon code")}</button>
       </form>
       <hr />
       <p className="small mb-2">{t("Première connexion ?")}</p>

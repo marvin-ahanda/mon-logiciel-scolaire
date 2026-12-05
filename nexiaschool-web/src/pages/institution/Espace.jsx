@@ -3,7 +3,7 @@
 // par le serveur ; les menus ne font que refléter le niveau et les permissions du compte.
 import { useEffect, useState } from "react"
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
-import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
+import { Alerte, Chargement, FicheCode, useDonnees } from "../../composants/Communs.jsx"
 import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { URL_MCP } from "../../lib/retour.js"
@@ -20,6 +20,7 @@ import ResultatsDelegation from "./Resultats.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
+const ADRESSE_CONNEXION = typeof window === "undefined" ? "" : `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/institution/connexion`
 
 export default function EspaceInstitution() {
   const { pret, session, profil, institution, recharger } = useSession()
@@ -570,7 +571,24 @@ function IaApi() {
 
 function ParametresEspace({ espace, recharger }) {
   const { membre, delegation, collaborateurs } = espace
-  const [email, setEmail] = useState(""), [perms, setPerms] = useState(["courriers"]), [err, setErr] = useState("")
+  const [nom, setNom] = useState(""), [prenom, setPrenom] = useState(""), [fonction, setFonction] = useState(""), [perms, setPerms] = useState(["courriers"]), [err, setErr] = useState("")
+  const [fiche, setFiche] = useState(null)
+  async function agir(f) { setErr(""); try { await f() } catch (x) { setErr(x.message) } }
+  const ajouter = () => agir(async () => {
+    const r = await rpc("inst_collaborateur_creer", { p_nom: nom, p_prenom: prenom, p_permissions: perms, p_fonction: fonction })
+    setFiche({ nom: r.nom, code: r.code }); setNom(""); setPrenom(""); setFonction(""); setPerms(["courriers"]); recharger()
+  })
+  const nouveauCode = (c) => agir(async () => {
+    if (!confirm(t("Générer un nouveau code pour {v0} ? L'ancien ne fonctionnera plus.", { v0: `${c.nom} ${c.prenom}`.trim() }))) return
+    const r = await rpc("inst_collaborateur_nouveau_code", { p_membre: c.id }); setFiche({ nom: r.nom, code: r.code })
+  })
+  const retirer = (c) => agir(async () => {
+    if (!confirm(t("Retirer ce collaborateur ? Il ne pourra plus accéder à l'espace de la délégation."))) return
+    await rpc("inst_collaborateur_retirer", { p_membre: c.id }); recharger()
+  })
+  const changerDroits = (c, p, oui) => agir(async () => {
+    await rpc("inst_collaborateur_droits", { p_membre: c.id, p_permissions: oui ? [...c.permissions, p] : c.permissions.filter((x) => x !== p) }); recharger()
+  })
   const [journal] = useDonnees(() => (membre.role === "titulaire" ? rpc("inst_journal_delegation") : Promise.resolve([])), [])
   return (
     <>
@@ -584,14 +602,38 @@ function ParametresEspace({ espace, recharger }) {
       {membre.role === "titulaire" && <div className="card mb-3"><div className="card-body">
         <h2 className="h6">{t("Collaborateurs")}</h2>
         {!delegation.collaborateurs_autorises ? <p className="small text-muted mb-0">{t("Les collaborateurs ne sont pas activés pour votre délégation (réglage de l'administrateur de NexIA School).")}</p> : <>
+          <p className="small">{t("Créez vous-même le compte de chaque collaborateur : un code d'accès personnel est généré. Remettez-le à la personne ; elle se connecte avec ce code sur la page de connexion des délégations, sans adresse e-mail ni mot de passe.")}</p>
           <Alerte>{err}</Alerte>
-          <ul className="small">{(collaborateurs || []).map((c) => <li key={c.id}>{c.email} — {c.permissions.map((p) => t(PERMISSIONS[p])).join(", ") || t("lecture seule")}
-            <button className="btn btn-link btn-sm text-danger p-0 ms-2" onClick={async () => { await rpc("inst_collaborateur_retirer", { p_membre: c.id }); recharger() }}>{t("Retirer")}</button></li>)}</ul>
-          <div className="d-flex flex-wrap gap-2 align-items-center"><input className="form-control form-control-sm w-auto" type="email" aria-label={t("Adresse e-mail")} placeholder={t("Adresse e-mail du collaborateur")} value={email} onChange={(e) => setEmail(e.target.value)} />
-            {Object.entries(PERMISSIONS).map(([k, l]) => <div className="form-check form-check-inline small" key={k}><input className="form-check-input" type="checkbox" id={`p-${k}`} checked={perms.includes(k)}
+          {fiche && <FicheCode titre={fiche.nom} sousTitre={`${t("Collaborateur")} — ${delegation.nom}`} code={fiche.code} onTerminer={() => setFiche(null)}
+            consignes={[t("Ouvrez la page de connexion des délégations : {v0}", { v0: ADRESSE_CONNEXION }), t("Dans « Collaborateur d'une délégation ? », saisissez ce code puis « Se connecter avec mon code »."),
+              t("Pour piloter votre espace depuis votre IA (Claude, Grok…), ouvrez la rubrique « IA & API » : vous y trouverez l'adresse du serveur MCP.")]} />}
+          {fiche && <div className="mb-3 no-print"><Copier texte={fiche.code} libelle={t("Copier le code")} className="btn btn-sm btn-outline-primary" /></div>}
+          <div className="row g-2 align-items-end mb-2">
+            <div className="col-sm-6 col-lg-3"><label className="form-label small mb-1" htmlFor="co-nom">{t("Nom")}</label>
+              <input id="co-nom" className="form-control form-control-sm" maxLength={100} value={nom} onChange={(e) => setNom(e.target.value)} /></div>
+            <div className="col-sm-6 col-lg-3"><label className="form-label small mb-1" htmlFor="co-prenom">{t("Prénom(s)")}</label>
+              <input id="co-prenom" className="form-control form-control-sm" maxLength={100} value={prenom} onChange={(e) => setPrenom(e.target.value)} /></div>
+            <div className="col-sm-12 col-lg-3"><label className="form-label small mb-1" htmlFor="co-fonction">{t("Fonction (facultatif)")}</label>
+              <input id="co-fonction" className="form-control form-control-sm" maxLength={100} value={fonction} onChange={(e) => setFonction(e.target.value)} placeholder={t("ex. Inspecteur pédagogique")} /></div>
+          </div>
+          <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <span className="small">{t("Droits :")}</span>
+            {Object.entries(PERMISSIONS).map(([k, l]) => <div className="form-check form-check-inline small mb-0" key={k}><input className="form-check-input" type="checkbox" id={`p-${k}`} checked={perms.includes(k)}
               onChange={(e) => setPerms(e.target.checked ? [...perms, k] : perms.filter((x) => x !== k))} /><label className="form-check-label" htmlFor={`p-${k}`}>{t(l)}</label></div>)}
-            <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { await rpc("inst_collaborateur_ajouter", { p_email: email, p_permissions: perms }); setEmail(""); recharger() } catch (x) { setErr(x.message) } }}>{t("Ajouter")}</button></div>
-          <p className="form-text">{t("La personne doit d'abord créer son compte (adresse vérifiée) sur la page d'inscription des délégations.")}</p></>}
+            <button className="btn btn-sm btn-primary" disabled={!nom.trim()} onClick={ajouter}>{t("Ajouter")}</button>
+          </div>
+          {(collaborateurs || []).length > 0 && <div className="table-responsive"><table className="table table-sm small align-middle mb-0">
+            <thead><tr><th>{t("Collaborateur")}</th><th>{t("Droits")}</th><th>{t("Connexion")}</th><th>{t("Dernière connexion")}</th><th /></tr></thead>
+            <tbody>{collaborateurs.map((c) => <tr key={c.id}>
+              <td>{`${c.nom || ""} ${c.prenom || ""}`.trim() || c.email}{c.fonction && <div className="text-muted">{c.fonction}</div>}</td>
+              <td>{Object.entries(PERMISSIONS).map(([k, l]) => <div className="form-check form-check-inline mb-0" key={k}><input className="form-check-input" type="checkbox" id={`d-${c.id}-${k}`}
+                checked={c.permissions.includes(k)} onChange={(e) => changerDroits(c, k, e.target.checked)} /><label className="form-check-label" htmlFor={`d-${c.id}-${k}`}>{t(l)}</label></div>)}
+                {c.permissions.length === 0 && <span className="text-muted">{t("lecture seule")}</span>}</td>
+              <td>{c.mode === "code" ? t("Code d'accès") : c.email}</td>
+              <td>{c.derniere_connexion ? dateHeure(c.derniere_connexion) : "—"}</td>
+              <td className="text-end text-nowrap">{c.mode === "code" && <button className="btn btn-sm btn-outline-warning me-1" onClick={() => nouveauCode(c)}>{t("Nouveau code")}</button>}
+                <button className="btn btn-sm btn-outline-danger" onClick={() => retirer(c)}>{t("Retirer")}</button></td></tr>)}</tbody></table></div>}
+          </>}
       </div></div>}
       {membre.role === "titulaire" && <div className="card"><div className="card-body"><h2 className="h6">{t("Journal de la délégation")}</h2>
         <ul className="small mb-0" style={{ maxHeight: 300, overflow: "auto" }}>{(journal || []).map((j, i) => <li key={i}>{dateHeure(j.le)} · {j.action} · {j.objet}</li>)}</ul></div></div>}
