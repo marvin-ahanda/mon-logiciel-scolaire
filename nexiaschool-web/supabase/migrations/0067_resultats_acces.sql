@@ -43,7 +43,7 @@ $$;
 /** Agrégat pondéré de lignes d'évaluation régionale (une ligne = une classe × une matière). */
 create or replace function public._res_agreger_reg(p jsonb) returns jsonb
 language sql immutable set search_path = '' as $$
-  select jsonb_build_object('lignes', count(*), 'effectif', coalesce(sum(effectif), 0),
+  select jsonb_build_object('nb_lignes', count(*), 'effectif', coalesce(sum(effectif), 0),
            'pres', coalesce(sum(pres), 0), 'pres_f', coalesce(sum(pres_f), 0), 'pres_g', coalesce(sum(pres_g), 0),
            'abs', coalesce(sum(abs), 0), 'abs_f', coalesce(sum(abs_f), 0), 'abs_g', coalesce(sum(abs_g), 0),
            'moy', coalesce(sum(moy), 0), 'moy_f', coalesce(sum(moy_f), 0), 'moy_g', coalesce(sum(moy_g), 0),

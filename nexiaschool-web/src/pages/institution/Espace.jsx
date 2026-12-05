@@ -14,6 +14,7 @@ import { DemandeDelegue } from "./Acces.jsx"
 import { BadgeStatut, HistoriqueFiche, ListeAnomalies, Notifications, Piece, SelecteurCampagne, TableIndicateurs, VueFiche, deposerPiece, nombre, taux, useCampagnes } from "./Composants.jsx"
 import { LectureCourrier } from "./Etablissement.jsx"
 import { AccesExceptionnels, CampagnesDelegation } from "./Calendrier.jsx"
+import ResultatsDelegation from "./Resultats.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
 
@@ -33,11 +34,11 @@ function Cadre({ espace, recharger }) {
   const [menu, setMenu] = useState(false)
   const lien = ({ isActive }) => "nav-link px-2 py-1" + (isActive ? " active fw-semibold" : "")
   const liens = regional ? [
-    ["", "Tableau de bord régional"], ["delegations", "Délégations départementales"], ["fiches", "Synthèses départementales reçues"],
+    ["", "Tableau de bord régional"], ["resultats", "Résultats scolaires"], ["delegations", "Délégations départementales"], ["fiches", "Synthèses départementales reçues"],
     ["retards", "Départements en retard"], ["consolidation", "Analyse et consolidation régionale"], ["synthese", "Ma synthèse régionale"],
     ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["fiches-brutes", "Accès exceptionnels"], ["ia", "IA & API"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
   ] : [
-    ["", "Tableau de bord départemental"], ["etablissements", "Établissements de mon département"], ["fiches", "Fiches statistiques reçues"],
+    ["", "Tableau de bord départemental"], ["resultats", "Résultats scolaires"], ["etablissements", "Établissements de mon département"], ["fiches", "Fiches statistiques reçues"],
     ["retards", "Établissements en retard"], ["consolidation", "Analyse et consolidation"], ["synthese", "Ma synthèse départementale"],
     ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["ia", "IA & API"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
   ]
@@ -64,6 +65,7 @@ function Cadre({ espace, recharger }) {
         <main className="col py-3">
           <Routes>
             <Route index element={regional ? <TableauRegion /> : <TableauDepartement />} />
+            <Route path="resultats" element={<ResultatsDelegation membre={membre} regional={regional} />} />
             <Route path="etablissements" element={<Etablissements membre={membre} />} />
             <Route path="delegations" element={<TableauRegion liste />} />
             <Route path="fiches" element={regional ? <TableauRegion recues /> : <TableauDepartement recues />} />

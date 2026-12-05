@@ -141,6 +141,10 @@ select pg_temp.verifier((select (v -> 'total' ->> 'pres')::int = 5 and (v -> 'to
      and v -> 'periodes' = '["s2", "s4", "s6"]'
    from (select current_setting('app.d3')::jsonb v) x),
   'DRES : évaluation régionale séq. 2 consolidée par matière (libellés rapprochés), 60 %');
+select pg_temp.verifier((select not (current_setting('app.d3')::jsonb -> 'etablissements' -> 0 ? 'lignes')
+     and jsonb_typeof(v -> 'etablissements' -> 0 -> 'lignes') = 'array' and jsonb_array_length(v -> 'etablissements' -> 0 -> 'lignes') = 2
+   from (select public.res_delegation('2030-2031', 'regional', 's2', jsonb_build_object('etablissement_id', current_setting('app.re'))) v) x),
+  'DRES : détail régional par classe et matière seulement sur demande (aucun champ « lignes » ambigu)');
 do $$ begin perform public.res_delegation('2030-2031', 'regional', 's1'); raise exception 'séquence non régionale';
 exception when sqlstate '22023' then raise notice 'ok : séquence hors évaluations régionales refusée'; end $$;
 reset role;

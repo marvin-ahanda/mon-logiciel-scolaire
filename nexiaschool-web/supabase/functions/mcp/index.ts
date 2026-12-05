@@ -554,10 +554,24 @@ export const OUTILS_INSTITUTION = [
     inputSchema: { type: "object", properties: { nom: { type: "string", description: "Nom (ou partie du nom) de l'établissement ou de la délégation" }, ...CAMPAGNE_INSTITUTION }, required: ["nom"] }, annotations: { readOnlyHint: true } },
   { name: "courriers", title: "Suivi des courriers", description: "Courriers envoyés : référence, objet, destinataires, lus, réponses (si la catégorie est autorisée).",
     inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
+  { name: "resultats_scolaires", title: "Résultats scolaires calculés",
+    description: "Résultats calculés automatiquement à partir des notes des établissements (aucune fiche à remplir). type trimestriel : taux de réussite (élèves classés ayant une moyenne ≥ seuil ÷ élèves classés) par établissement, département (DRES), niveau et classes d'examen, filles et garçons, moyenne générale. type regional : évaluations régionales des classes d'examen (séquences fixées par la DRES), présents, absents, notes ≥ seuil par matière. Taux pondérés par les effectifs. Seules les versions officielles (séquences verrouillées) comptent, sauf inclure_provisoires. Chaque établissement a un statut : officiel, reouvert, provisoire, indisponible. Courbe par période. Jamais de donnée d'élève.",
+    inputSchema: { type: "object", properties: {
+      type: { type: "string", enum: ["trimestriel", "regional"], description: "trimestriel (par défaut) ou regional (évaluations régionales)" },
+      periode: { type: "string", description: "t1, t2, t3 ou annee (trimestriel) ; numéro de séquence régionale, par ex. 2 ou s2 (regional). Par défaut : la dernière période ayant des résultats officiels." },
+      annee_scolaire: { type: "string", description: "Année scolaire, par exemple 2026-2027 (par défaut : la plus récente)" },
+      departement: { type: "string", description: "Délégation régionale : nom (ou partie du nom) d'un département de la région" },
+      etablissement: { type: "string", description: "Nom (ou partie du nom) d'un établissement du périmètre (détail par classe si la catégorie est autorisée)" },
+      niveau: { type: "string", description: "Niveau, par exemple 6e, 3e, Tle, Form 5" },
+      classes_examen: { type: "boolean", description: "Seulement les classes d'examen (trimestriel)" },
+      matiere: { type: "string", description: "Matière (regional)" },
+      inclure_provisoires: { type: "boolean", description: "Inclure dans les agrégats les résultats provisoires (séquences non verrouillées)" },
+    } }, annotations: { readOnlyHint: true } },
 ]
 
 const INSTRUCTIONS_INSTITUTION = "Serveur NexIA School d'une délégation des enseignements secondaires, en LECTURE SEULE : vous ne pouvez ni publier, ni modifier, ni valider, ni envoyer. " +
   "Commencez par contexte. Deux types de campagnes : « pedagogique » (fiches de couverture des programmes, par défaut) et « regionale » (résultats des évaluations régionales des classes d'examen 3e, 1re, Terminale et équivalents) ; passez type: \"regionale\" aux outils pour ces dernières, et précisez toujours le type dans la réponse. Dans chaque réponse, citez la période, le périmètre et le nombre de fiches utilisées (champs periode, perimetre, nb_fiches_utilisees). " +
+  "Pour les résultats scolaires (taux de réussite trimestriels ou des évaluations régionales), utilisez resultats_scolaires : ils sont calculés automatiquement à partir des notes, sans fiche ; citez le type, la période, le nombre d'établissements comptés (nb_etablissements_comptes) et signalez les établissements provisoires ou indisponibles. " +
   "Les données manquantes ne valent pas zéro. NexIA School est un service indépendant, non mandaté par le MINESEC : ne présentez pas ces chiffres comme des statistiques officielles."
 
 export async function executerInstitution(outil, a, cle) {

@@ -44,6 +44,17 @@ describe("MCP des délégations", () => {
     const init = await (await traiter(requete({ jsonrpc: "2.0", id: 7, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
     expect(init.result.instructions).toMatch(/regionale/)
   })
+  it("propose resultats_scolaires (trimestriel ou régional) en lecture seule et transmet ses filtres à api_institution", async () => {
+    const o = OUTILS_INSTITUTION.find((x) => x.name === "resultats_scolaires")
+    expect(o.annotations.readOnlyHint).toBe(true)
+    expect(o.inputSchema.properties.type.enum).toEqual(["trimestriel", "regional"])
+    for (const p of ["periode", "annee_scolaire", "departement", "etablissement", "niveau", "classes_examen", "matiere", "inclure_provisoires"]) expect(o.inputSchema.properties[p]).toBeDefined()
+    const args = { type: "regional", periode: "2", etablissement: "Lycée", inclure_provisoires: true }
+    await traiter(requete({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "resultats_scolaires", arguments: args } }))
+    expect(appels).toEqual([{ nom: "api_institution", corps: { p_cle: CLE, p_outil: "resultats_scolaires", p_args: args } }])
+    const init = await (await traiter(requete({ jsonrpc: "2.0", id: 9, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
+    expect(init.result.instructions).toMatch(/resultats_scolaires/)
+  })
   it("annonce la lecture seule et l'absence de mandat officiel dès l'initialisation", async () => {
     const r = await (await traiter(requete({ jsonrpc: "2.0", id: 4, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json()
     expect(r.result.instructions).toMatch(/LECTURE SEULE/)

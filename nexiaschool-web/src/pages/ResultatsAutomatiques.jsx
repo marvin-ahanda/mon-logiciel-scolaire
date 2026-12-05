@@ -97,7 +97,7 @@ export default function ResultatsAutomatiques() {
           </div>
           <h2 className="h5">{regional ? t("Évaluation régionale — {v0}", { v0: libellePeriode(d.periode) }) : libellePeriode(d.periode)} ({d.exercice.libelle})</h2>
           <BandeauStatut d={d} regional={regional} />
-          {regional ? <VueRegionale d={d} /> : <VueTrimestrielle d={d} />}
+          {d.type === "regional" ? <VueRegionale d={d} /> : <VueTrimestrielle d={d} />}
           <Versions versions={d.versions} regional={regional} />
           <p className="small text-muted mt-2">{regional
             ? t("Calcul automatique à partir des notes de la séquence, pour les classes d'examen. Présents : élèves ayant une note ; absents : élèves suivis au trimestre sans note (« non saisis » tant que la séquence n'est pas verrouillée). Taux : notes ≥ {v0}/20 parmi les présents.", { v0: note(d.reglages?.seuil) })
