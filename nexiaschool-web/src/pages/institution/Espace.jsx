@@ -496,6 +496,14 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
 }
 
 /** IA & API : connexion OAuth (coller l'adresse) ou clés « nxd_ », droits (consultation ou actions), catégories autorisées, historique des appels. */
+const CAPACITES_IA = [
+  ["Consulter", false, ["« Quels établissements n'ont pas encore transmis leur fiche du 1er trimestre ? »", "« Résume les résultats scolaires de mon département et compare-les à l'an dernier. »", "« Montre-moi la fiche du Collège X et ses anomalies. »"]],
+  ["Courriers et relances", true, ["« Lis mes courriers non lus et propose une réponse au dernier. »", "« Envoie une note circulaire à tous les établissements sur la rentrée. »", "« Relance les établissements en retard. »"]],
+  ["Examen des fiches", true, ["« Demande une correction au Lycée Y : l'effectif des filles est incohérent. »", "« Marque la fiche du Collège X comme examinée, appréciation satisfaisante. »"]],
+  ["Synthèse et campagnes", true, ["« Où en est ma synthèse ? Rédige les observations à partir des fiches reçues. »", "« Publie ma synthèse. »", "« Prolonge l'échéance de la campagne du 2e trimestre au 15 mars. »"]],
+  ["Accès exceptionnels (DRES)", true, ["« Accorde un accès exceptionnel au département X jusqu'à vendredi. »"]],
+]
+
 function IaApi() {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_ia_cles"), [])
   const [cle, setCle] = useState(""), [libelle, setLibelle] = useState(""), [actions, setActions] = useState(false), [err, setErr] = useState("")
@@ -530,10 +538,23 @@ function IaApi() {
           <div className="input-group input-group-sm"><input className="form-control font-monospace" readOnly value={cle} aria-label={t("Clé")} onFocus={(e) => e.target.select()} />
             <Copier texte={cle} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
           <div className="small mt-2">{t("Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessus et utilisez cette clé comme jeton « Bearer ».")}</div></div>}
+        <ol className="small mb-2">
+          <li>{t("Donnez un nom à la clé, cochez « Autoriser aussi les actions » si besoin, puis « Créer une clé » et copiez-la : elle n'est affichée qu'une fois.")}</li>
+          <li>{t("Dans votre assistant (par exemple Grok via son API), déclarez un serveur MCP distant : adresse ci-dessus, en-tête Authorization : Bearer suivi de la clé.")}</li>
+          <li>{t("Gardez la clé secrète ; en cas de doute, révoquez-la ci-dessous et créez-en une autre.")}</li>
+        </ol>
         <div className="d-flex flex-wrap gap-2 align-items-center"><input className="form-control form-control-sm w-auto" maxLength={80} aria-label={t("Nom de la clé")} placeholder={t("Nom de la clé (ex. Grok)")} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
           <div className="form-check small mb-0"><input className="form-check-input" type="checkbox" id="cle-actions" checked={actions} onChange={(e) => setActions(e.target.checked)} />
             <label className="form-check-label" htmlFor="cle-actions">{t("Autoriser aussi les actions")}</label></div>
           <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { setCle(await rpc("inst_ia_creer_cle", { p_libelle: libelle, p_actions: actions })); setLibelle(""); setActions(false); recharger() } catch (x) { setErr(x.message) } }}>{t("Créer une clé")}</button></div>
+      </div></div>
+      <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("Ce que vous pouvez demander à votre assistant")}</h2>
+        <p className="small">{t("Parlez-lui comme à un collaborateur, en français ou en anglais. Exemples :")}</p>
+        <div className="row g-3">{CAPACITES_IA.map(([titre, action, exemples]) => <div className="col-md-6" key={titre}>
+          <div className="small fw-semibold">{t(titre)} {action && <span className="badge text-bg-light border">{t("action")}</span>}</div>
+          <ul className="small mb-0">{exemples.map((e) => <li key={e}>{t(e)}</li>)}</ul></div>)}</div>
+        <p className="small text-muted mt-3 mb-0">{t("Les actions exigent un accès « Consultation et actions ». L'assistant vous montre toujours un aperçu et n'agit qu'après votre accord ; il applique vos droits (un collaborateur n'agit que dans ses permissions, certaines opérations sont réservées au titulaire). Restent dans l'application : la gestion des collaborateurs, des clés d'IA et les exports PDF ou Excel.")}</p>
       </div></div>
       <div className="small mb-2">{t("Catégories de données autorisées par l'administrateur : ")}{d.categories.map((c) => t(CATEGORIES_IA[c] || c)).join(", ")}</div>
       <h2 className="h6">{t("Accès")}</h2>

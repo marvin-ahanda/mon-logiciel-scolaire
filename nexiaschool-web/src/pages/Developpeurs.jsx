@@ -19,6 +19,16 @@ const OUTILS = [
   ["ajouter_eleve ✎", "Crée et inscrit un élève (administration)."],
 ]
 
+const OUTILS_DELEGATIONS = [
+  ["contexte / tableau_de_bord", "Votre délégation, vos droits et la transmission des fiches par établissement ou par département."],
+  ["consolidation / detail_fiche / resultats_scolaires", "Chiffres consolidés, détail d'une fiche et résultats scolaires de la circonscription."],
+  ["courriers_recus / envoyer_courrier / repondre_courrier / relancer ✎", "Courriers, notes circulaires, réponses et relances des retardataires."],
+  ["commenter_fiche / demander_correction / marquer_fiche_examinee ✎", "Examen des fiches reçues."],
+  ["ma_synthese / rediger_synthese / publier_synthese ✎", "Préparation et publication de la synthèse vers le niveau supérieur."],
+  ["campagnes / enregistrer_campagne ✎", "Calendrier des campagnes pédagogiques (titulaire)."],
+  ["accorder_acces_exceptionnel / retirer_acces_exceptionnel ✎", "Accès exceptionnels accordés par la DRES (titulaire)."],
+]
+
 export default function Developpeurs() {
   useEffect(() => { window.scrollTo(0, 0) }, [])
   return (
@@ -63,6 +73,16 @@ export default function Developpeurs() {
           </div>
         </section>
         <section className="lp-section">
+          <div className="lp-conteneur" style={{ maxWidth: 900 }}>
+            <h2>{t("Délégations départementales et régionales (DDES, DRES)")}</h2>
+            <p>{t("Le même serveur sert les délégations. Dans l'espace délégation, rubrique ")}<em>{t("IA & API")}</em>{t(" : copiez l'adresse et connectez Claude en un clic, ou créez une clé pour Grok et les autres assistants. Cochez « Autoriser aussi les actions » pour que l'assistant puisse agir à votre place.")}</p>
+            <div className="lp-liste" style={{ listStyle: "none" }}>
+              {OUTILS_DELEGATIONS.map(([nom, texte]) => <div key={nom} className="lp-role"><h3 className="font-monospace" style={{ fontSize: "1rem" }}>{nom}</h3><p>{t(texte)}</p></div>)}
+            </div>
+            <p className="mt-3 text-muted">{t("Aucun nom d'élève n'est transmis. Chaque action est présentée en aperçu, n'est exécutée qu'après votre accord et est inscrite au journal de la délégation.")}</p>
+          </div>
+        </section>
+        <section className="lp-section lp-section-teinte">
           <div className="lp-conteneur lp-securite">
             <div><p className="lp-surtitre">{t("Sécurité")}</p><h2>{t("Vos droits, rien de plus")}</h2></div>
             <ul className="lp-liste">
