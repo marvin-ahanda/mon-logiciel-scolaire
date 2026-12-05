@@ -5843,4 +5843,5 @@ Object.assign(EN, {
   "Consulter les fiches": "View forms",
   "Les résultats des évaluations régionales sont calculés automatiquement à partir des notes : plus de campagne de saisie.": "Regional evaluation results are calculated automatically from marks: no more entry campaigns.",
   "Aucune version publiée.": "No published version.",
+  "Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessous et utilisez cette clé comme jeton « Bearer ».": "In your AI assistant, add an MCP server with the address below and use this key as the “Bearer” token.",
 })

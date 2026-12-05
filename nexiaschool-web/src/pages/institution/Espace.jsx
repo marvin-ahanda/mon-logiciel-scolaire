@@ -4,7 +4,9 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
+import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
+import { URL_MCP } from "../../lib/retour.js"
 import { CATEGORIES_IA, PERMISSIONS, normaliserBrouillon, periode, statutCourrier } from "../../lib/institution.js"
 import { courrierPdf, fichePdf, synthesePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
@@ -499,16 +501,20 @@ function IaApi() {
   const [cle, setCle] = useState(""), [libelle, setLibelle] = useState(""), [err, setErr] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
-  const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/mcp`
   return (
     <>
       <h1 className="h4">{t("IA & API")}</h1>
       <p className="small">{t("Connectez votre assistant d'IA (client compatible MCP) pour interroger, en lecture seule, les données de votre circonscription : statuts de transmission, indicateurs consolidés. L'assistant ne peut ni publier, ni modifier, ni valider, ni envoyer.")}</p>
       <p className="small text-muted">{t("Les requêtes de l'assistant sont traitées par le fournisseur d'IA que vous choisissez, selon son propre contrat et sa propre facturation ; un transfert de données hors du Cameroun doit être vérifié au regard de la loi applicable. Aucun nom d'élève n'est transmis.")}</p>
       <Alerte>{err}</Alerte>
-      {cle && <div className="alert alert-warning"><div className="small">{t("Votre clé (affichée une seule fois) :")}</div><code className="user-select-all">{cle}</code></div>}
+      {cle && <div className="alert alert-warning"><div className="small mb-1">{t("Votre clé (affichée une seule fois) :")}</div>
+        <div className="input-group input-group-sm"><input className="form-control font-monospace" readOnly value={cle} aria-label={t("Clé")} onFocus={(e) => e.target.select()} />
+          <Copier texte={cle} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
+        <div className="small mt-2">{t("Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessous et utilisez cette clé comme jeton « Bearer ».")}</div></div>}
       <div className="card mb-3"><div className="card-body">
-        <div className="small mb-2">{t("Adresse du serveur MCP : ")}<code>{url}</code></div>
+        <label className="small mb-1" htmlFor="adresse-mcp">{t("Adresse du serveur MCP : ")}</label>
+        <div className="input-group input-group-sm mb-2" style={{ maxWidth: 520 }}><input id="adresse-mcp" className="form-control font-monospace" readOnly value={URL_MCP} onFocus={(e) => e.target.select()} />
+          <Copier texte={URL_MCP} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
         <div className="small mb-2">{t("Catégories de données autorisées par l'administrateur : ")}{d.categories.map((c) => t(CATEGORIES_IA[c] || c)).join(", ")}</div>
         <div className="d-flex gap-2"><input className="form-control form-control-sm w-auto" maxLength={80} aria-label={t("Nom de la clé")} placeholder={t("Nom de la clé")} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
           <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { setCle(await rpc("inst_ia_creer_cle", { p_libelle: libelle })); recharger() } catch (x) { setErr(x.message) } }}>{t("Créer une clé")}</button></div>

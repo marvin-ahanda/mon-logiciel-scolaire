@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
+import { Copier } from "../composants/Copier.jsx"
 import FormulaireEvaluation, { EnteteEvaluation } from "../composants/FormulaireEvaluation.jsx"
 import { ACCEPTES, SUPPORTS_MAX, envoyerSupport, icone, retirerSupports, tailleLisible } from "../lib/supports.js"
 import { ETATS, EN_ATTENTE, analyserEvaluation, attenduTexte, etatDetail, reponseTexte } from "../lib/smarteval.js"
@@ -14,16 +15,7 @@ import { t } from "../i18n.jsx"
 
 const signaler = () => window.dispatchEvent(new Event("smarteval:maj"))
 
-export function Copier({ texte, libelle = t("Copier"), className = "btn btn-outline-primary" }) {
-  const [fait, setFait] = useState(false)
-  async function copier() {
-    try { await navigator.clipboard.writeText(texte) } catch {
-      const z = document.createElement("textarea"); z.value = texte; document.body.appendChild(z); z.select(); document.execCommand("copy"); z.remove()
-    }
-    setFait(true); setTimeout(() => setFait(false), 2000)
-  }
-  return <button type="button" className={className} onClick={copier}>{fait ? t("Copié ✓") : libelle}</button>
-}
+export { Copier }
 
 export function Statut({ e }) {
   const classes = { brouillon: "text-bg-secondary", ouverte: "text-bg-success", close: "text-bg-dark", programmee: "text-bg-info" }
