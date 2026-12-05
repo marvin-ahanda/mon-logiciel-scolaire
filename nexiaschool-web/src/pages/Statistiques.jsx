@@ -9,6 +9,7 @@ import { SEXES, effectifsSexeAge, resume, statistiquesClasse } from "../lib/stat
 import { useSession } from "../Session.jsx"
 import { supabase, toutCharger, verifier } from "../supabase.js"
 import { t } from "../i18n.jsx"
+import ResultatsAutomatiques from "./ResultatsAutomatiques.jsx"
 
 const pct = (v) => (v === null || v === undefined ? "—" : `${note(v)} %`)
 const n2 = (v) => (v === null || v === undefined ? "—" : note(v))
@@ -30,11 +31,13 @@ export default function Statistiques() {
         <li className="nav-item"><NavLink className={onglet} to="/statistiques" end>{t("Par classe")}</NavLink></li>
         <li className="nav-item"><NavLink className={onglet} to="/statistiques/comparaison">{t("Comparaison des classes")}</NavLink></li>
         <li className="nav-item"><NavLink className={onglet} to="/statistiques/effectifs">{t("Effectifs par sexe et âge")}</NavLink></li>
+        <li className="nav-item"><NavLink className={onglet} to="/statistiques/resultats">{t("Résultats automatiques")}</NavLink></li>
       </ul>
       <Routes>
         <Route index element={<ChoixClassePeriode>{(c, p) => <ParClasse key={c.id + p.code} classe={c} periode={p} />}</ChoixClassePeriode>} />
         <Route path="comparaison" element={<Comparaison />} />
         <Route path="effectifs" element={<Effectifs />} />
+        <Route path="resultats" element={<ResultatsAutomatiques />} />
       </Routes>
     </>
   );
