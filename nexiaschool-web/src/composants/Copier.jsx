@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { t } from "../i18n.jsx"
 
-export function Copier({ texte, libelle = t("Copier"), className = "btn btn-outline-primary" }) {
+export function Copier({ texte, libelle = t("Copier"), libelleFait = t("Copié ✓"), className = "btn btn-outline-primary" }) {
   const [fait, setFait] = useState(false)
   async function copier() {
     try { await navigator.clipboard.writeText(texte) } catch {
@@ -10,5 +10,5 @@ export function Copier({ texte, libelle = t("Copier"), className = "btn btn-outl
     }
     setFait(true); setTimeout(() => setFait(false), 2000)
   }
-  return <button type="button" className={className} onClick={copier}>{fait ? t("Copié ✓") : libelle}</button>
+  return <button type="button" className={className} onClick={copier} aria-live="polite">{fait ? libelleFait : libelle}</button>
 }

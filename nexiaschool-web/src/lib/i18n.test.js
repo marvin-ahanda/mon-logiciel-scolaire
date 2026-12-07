@@ -41,6 +41,8 @@ describe("libellés traduits à l'affichage", () => {
     ["pages/Statistiques.jsx", /const ENTETES_RESUME = (\[[^\n]*\])/], ["lib/statistiques.js", /export const SEXES = (\[[^\n]*\])/],
     ["lib/calculs.js", /(\[0, 3, [\s\S]*?\[18, 20, "[^"]+"\])/], ["pages/Developpeurs.jsx", /const OUTILS = (\[[\s\S]*?\n\])/],
     ["lib/institution.js", /export const TYPES_COURRIER = (\{[^\n]*\})/], ["lib/institution.js", /export const AIDES_COURRIER = (\{[\s\S]*?\n\})/],
+    ["pages/institution/Espace.jsx", /const EXEMPLES_IA = (\{[\s\S]*?\n\})/], ["pages/institution/Espace.jsx", /const DONNEES_IA = (\{[^\n]*\})/],
+    ["pages/institution/Espace.jsx", /const DEMANDES_IA = (\{[\s\S]*?\n\})/],
   ]
   it.each(CONSTANTES)("%s", (f, re) => {
     const m = lire(f).match(re)

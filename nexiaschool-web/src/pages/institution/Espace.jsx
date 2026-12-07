@@ -1,5 +1,5 @@
 // Espace des délégations (départementale ou régionale) : tableau de bord, circonscription, fiches reçues, retards,
-// consolidation, synthèse, courriers, IA & API, notifications, paramètres. Toutes les autorisations sont vérifiées
+// consolidation, synthèse, courriers, IA, notifications, paramètres. Toutes les autorisations sont vérifiées
 // par le serveur ; les menus ne font que refléter le niveau et les permissions du compte.
 import { useEffect, useState } from "react"
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
@@ -40,11 +40,11 @@ function Cadre({ espace, recharger }) {
   const liens = regional ? [
     ["", "Tableau de bord régional"], ["resultats", "Résultats scolaires"], ["delegations", "Délégations départementales"], ["fiches", "Synthèses départementales reçues"],
     ["retards", "Départements en retard"], ["consolidation", "Analyse et consolidation régionale"], ["synthese", "Ma synthèse régionale"],
-    ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["fiches-brutes", "Accès exceptionnels"], ["ia", "IA & API"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
+    ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["fiches-brutes", "Accès exceptionnels"], ["ia", "IA"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
   ] : [
     ["", "Tableau de bord départemental"], ["resultats", "Résultats scolaires"], ["etablissements", "Établissements de mon département"], ["fiches", "Fiches statistiques reçues"],
     ["retards", "Établissements en retard"], ["consolidation", "Analyse et consolidation"], ["synthese", "Ma synthèse départementale"],
-    ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["ia", "IA & API"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
+    ["courriers", "Courriers"], ["campagnes", "Campagnes et formules"], ["ia", "IA"], ["notifications", "Notifications"], ["parametres", "Paramètres de mon espace"],
   ]
   return (
     <>
@@ -81,7 +81,7 @@ function Cadre({ espace, recharger }) {
             <Route path="courriers" element={<Courriers membre={membre} delegation={delegation} />} />
             <Route path="campagnes" element={<CampagnesDelegation />} />
             <Route path="fiches-brutes" element={regional ? <AccesExceptionnels /> : <Navigate to="/institution" replace />} />
-            <Route path="ia" element={<IaApi />} />
+            <Route path="ia" element={<IaApi regional={regional} />} />
             <Route path="notifications" element={<Notifications onLu={recharger} />} />
             <Route path="parametres" element={<ParametresEspace espace={espace} recharger={recharger} />} />
             <Route path="*" element={<Navigate to="/institution" replace />} />
@@ -506,75 +506,94 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
   )
 }
 
-/** IA & API : connexion OAuth (coller l'adresse) ou clés « nxd_ », droits (consultation ou actions), catégories autorisées, historique des appels. */
-const CAPACITES_IA = [
-  ["Consulter", false, ["« Quels établissements n'ont pas encore transmis leur fiche du 1er trimestre ? »", "« Résume les résultats scolaires de mon département et compare-les à l'an dernier. »", "« Montre-moi la fiche du Collège X et ses anomalies. »"]],
-  ["Courriers et relances", true, ["« Lis mes courriers non lus et propose une réponse au dernier. »", "« Envoie une note circulaire à tous les établissements sur la rentrée. »", "« Relance les établissements en retard. »"]],
-  ["Examen des fiches", true, ["« Demande une correction au Lycée Y : l'effectif des filles est incohérent. »", "« Marque la fiche du Collège X comme examinée, appréciation satisfaisante. »"]],
-  ["Synthèse et campagnes", true, ["« Où en est ma synthèse ? Rédige les observations à partir des fiches reçues. »", "« Publie ma synthèse. »", "« Prolonge l'échéance de la campagne du 2e trimestre au 15 mars. »"]],
-  ["Accès exceptionnels (DRES)", true, ["« Accorde un accès exceptionnel au département X jusqu'à vendredi. »"]],
-]
+/** IA : connexion de l'assistant de la délégation par l'adresse de connexion (OAuth, droits du compte, actions confirmées),
+ *  exemples de demandes, données autorisées, assistants connectés et dernières demandes. Les anciennes clés personnelles
+ *  restent valables côté serveur mais ne sont plus proposées ni affichées ici. */
+const EXEMPLES_IA = {
+  region: [
+    ["Consulter", ["« Quels départements n'ont pas encore remis leur synthèse du 1er trimestre ? »", "« Résume les résultats scolaires de la région et compare-les par département. »"]],
+    ["Courriers et relances", ["« Relance les départements en retard. »", "« Envoie une note à toutes les DDES de la région avec une date limite. »"]],
+    ["Examen des synthèses", ["« Demande une correction à la DDES du Mfoundi : le nombre d'établissements est incohérent. »", "« Marque la synthèse du Mfoundi comme examinée. »"]],
+    ["Campagnes et synthèse régionale", ["« Crée la campagne de ma synthèse régionale du 3e trimestre. »", "« Où en est ma synthèse régionale ? Rédige les observations à partir des synthèses reçues. »", "« Publie ma synthèse régionale. »"]],
+    ["Accès exceptionnels", ["« Accorde un accès exceptionnel de 7 jours à l'établissement X du département Y. »"]],
+  ],
+  departement: [
+    ["Consulter", ["« Quels établissements n'ont pas encore transmis leur fiche du 1er trimestre ? »", "« Résume les résultats scolaires de mon département et compare-les à l'an dernier. »", "« Montre-moi la fiche du Collège X et ses anomalies. »"]],
+    ["Courriers et relances", ["« Lis mes courriers non lus et propose une réponse au dernier. »", "« Envoie une note circulaire à tous les établissements sur la rentrée. »", "« Relance les établissements en retard. »"]],
+    ["Examen des fiches", ["« Demande une correction au Lycée Y : l'effectif des filles est incohérent. »", "« Marque la fiche du Collège X comme examinée, appréciation satisfaisante. »"]],
+    ["Synthèse et campagnes", ["« Où en est ma synthèse ? Rédige les observations à partir des fiches reçues. »", "« Publie ma synthèse. »", "« Prolonge l'échéance de la campagne du 2e trimestre au 15 mars. »"]],
+  ],
+}
+const DONNEES_IA = { statuts: "Qui a transmis sa fiche ou sa synthèse, et quand", indicateurs: "Les chiffres d'ensemble (taux et totaux)", detail_lignes: "Le contenu détaillé des fiches", noms_enseignants: "Les noms des enseignants", courriers: "Le suivi de vos courriers" }
+const DEMANDES_IA = {
+  contexte: "Présentation de votre délégation", tableau_de_bord: "Suivi des transmissions", consolidation: "Chiffres consolidés", detail_fiche: "Lecture d'une fiche ou d'une synthèse reçue",
+  courriers: "Suivi des courriers", resultats_scolaires: "Résultats scolaires", notifications: "Lecture des notifications", marquer_notifications_lues: "Notifications marquées comme lues",
+  courriers_recus: "Lecture des courriers reçus", destinataires: "Liste des destinataires possibles", envoyer_courrier: "Envoi d'un courrier", repondre_courrier: "Réponse à un courrier",
+  marquer_courrier_lu: "Courrier marqué comme lu", archiver_courrier: "Courrier archivé", relancer: "Relance des retardataires", commenter_fiche: "Commentaire sur une fiche ou une synthèse",
+  demander_correction: "Demande de correction", marquer_fiche_examinee: "Fiche ou synthèse marquée comme examinée", ma_synthese: "Consultation de votre synthèse",
+  rediger_synthese: "Rédaction de votre synthèse", publier_synthese: "Publication de votre synthèse", campagnes: "Consultation des campagnes",
+  enregistrer_campagne: "Création ou modification d'une campagne", acces_exceptionnels: "Consultation des accès exceptionnels",
+  accorder_acces_exceptionnel: "Accès exceptionnel accordé", retirer_acces_exceptionnel: "Accès exceptionnel retiré",
+}
+const demandeIa = (outil) => t(DEMANDES_IA[outil] || "Demande de votre assistant")
 
-function IaApi() {
+function IaApi({ regional }) {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_ia_cles"), [])
-  const [cle, setCle] = useState(""), [libelle, setLibelle] = useState(""), [actions, setActions] = useState(false), [err, setErr] = useState("")
+  const [err, setErr] = useState(""), [info, setInfo] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
-  const acces = [...(d.applications || []), ...d.cles]
-  async function revoquer(a) {
-    if (!confirm(a.type === "oauth" ? t("Déconnecter cette application ? Elle ne pourra plus accéder à votre espace.") : t("Révoquer cette clé ?"))) return
-    setErr(""); try { await rpc("inst_ia_revoquer", { p_id: a.id }); recharger() } catch (x) { setErr(x.message) }
+  const connectes = (d.applications || []).filter((a) => !a.revoque_le)
+  async function deconnecter(a) {
+    if (!confirm(t("Déconnecter cet assistant ? Il ne pourra plus accéder à votre espace."))) return
+    setErr(""); setInfo("")
+    try { await rpc("inst_ia_revoquer", { p_id: a.id }); setInfo(t("Assistant déconnecté : il n'a plus accès à votre espace.")); recharger() } catch (x) { setErr(x.message) }
   }
   return (
     <>
-      <h1 className="h4">{t("IA & API")}</h1>
-      <p className="small">{t("Connectez votre assistant d'IA (Claude, ChatGPT, Grok…) à votre espace pour l'interroger en langage naturel sur votre circonscription. Il agit avec vos droits, et vous choisissez s'il peut seulement consulter ou aussi agir ; toute action vous est d'abord présentée pour confirmation.")}</p>
-      <p className="small text-muted">{t("Les requêtes de l'assistant sont traitées par le fournisseur d'IA que vous choisissez, selon son propre contrat et sa propre facturation ; un transfert de données hors du Cameroun doit être vérifié au regard de la loi applicable. Aucun nom d'élève n'est transmis.")}</p>
-      <Alerte>{err}</Alerte>
+      <h1 className="h4">{t("IA")}</h1>
+      <p className="small">{t("Posez vos questions à votre assistant d'IA (Claude, ChatGPT, Grok…) en langage courant : il consulte votre espace et peut agir pour vous.")}</p>
+      <Alerte>{err}</Alerte><Alerte type="success">{info}</Alerte>
       <div className="card mb-3"><div className="card-body">
-        <h2 className="h6">{t("1. Claude, ChatGPT… : collez simplement l'adresse")}</h2>
-        <label className="small mb-1" htmlFor="adresse-mcp">{t("Adresse du serveur MCP : ")}</label>
-        <div className="input-group input-group-sm mb-2" style={{ maxWidth: 520 }}><input id="adresse-mcp" className="form-control font-monospace" readOnly value={URL_MCP} onFocus={(e) => e.target.select()} />
-          <Copier texte={URL_MCP} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
-        <ol className="small mb-0">
-          <li>{t("Dans Claude : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé » ; nommez-le NexIA School et collez l'adresse.")}</li>
-          <li>{t("Cliquez sur « Se connecter » : la page NexIA School s'ouvre ; connectez-vous avec le compte de votre délégation.")}</li>
-          <li>{t("Cochez « Autoriser aussi les actions » si vous voulez que l'assistant puisse agir pour vous, puis « Autoriser ». Aucune clé à copier.")}</li>
+        <h2 className="h6">{t("Connecter mon assistant (Claude, ChatGPT, Grok…)")}</h2>
+        <label className="small mb-1" htmlFor="adresse-connexion">{t("Adresse de connexion")}</label>
+        <div className="input-group mb-3" style={{ maxWidth: 520 }}><input id="adresse-connexion" className="form-control font-monospace" readOnly value={URL_MCP} onFocus={(e) => e.target.select()} />
+          <Copier texte={URL_MCP} libelle={t("Copier")} libelleFait={t("Adresse copiée")} className="btn btn-outline-primary" /></div>
+        <ol className="small mb-3">
+          <li>{t("Dans votre assistant (Claude ou Grok : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé »), nommez le connecteur « NexIA School » et collez l'adresse de connexion.")}</li>
+          <li>{t("Cliquez sur « Se connecter ». La page NexIA School s'ouvre : connectez-vous avec le compte de votre délégation.")}</li>
+          <li>{t("Cochez « Autoriser aussi les actions » si vous souhaitez que votre assistant puisse agir pour vous, puis cliquez sur « Autoriser ».")}</li>
         </ol>
-      </div></div>
-      <div className="card mb-3"><div className="card-body">
-        <h2 className="h6">{t("2. Grok et autres assistants : clé personnelle")}</h2>
-        <p className="small mb-2">{t("Si votre assistant demande une clé (jeton « Bearer ») plutôt qu'une connexion, créez-en une ici et donnez-lui l'adresse ci-dessus avec cette clé.")}</p>
-        {cle && <div className="alert alert-warning"><div className="small mb-1">{t("Votre clé (affichée une seule fois) :")}</div>
-          <div className="input-group input-group-sm"><input className="form-control font-monospace" readOnly value={cle} aria-label={t("Clé")} onFocus={(e) => e.target.select()} />
-            <Copier texte={cle} libelle={t("Copier")} className="btn btn-outline-secondary" /></div>
-          <div className="small mt-2">{t("Dans votre assistant d'IA, ajoutez un serveur MCP avec l'adresse ci-dessus et utilisez cette clé comme jeton « Bearer ».")}</div></div>}
-        <ol className="small mb-2">
-          <li>{t("Donnez un nom à la clé, cochez « Autoriser aussi les actions » si besoin, puis « Créer une clé » et copiez-la : elle n'est affichée qu'une fois.")}</li>
-          <li>{t("Dans votre assistant (par exemple Grok via son API), déclarez un serveur MCP distant : adresse ci-dessus, en-tête Authorization : Bearer suivi de la clé.")}</li>
-          <li>{t("Gardez la clé secrète ; en cas de doute, révoquez-la ci-dessous et créez-en une autre.")}</li>
-        </ol>
-        <div className="d-flex flex-wrap gap-2 align-items-center"><input className="form-control form-control-sm w-auto" maxLength={80} aria-label={t("Nom de la clé")} placeholder={t("Nom de la clé (ex. Grok)")} value={libelle} onChange={(e) => setLibelle(e.target.value)} />
-          <div className="form-check small mb-0"><input className="form-check-input" type="checkbox" id="cle-actions" checked={actions} onChange={(e) => setActions(e.target.checked)} />
-            <label className="form-check-label" htmlFor="cle-actions">{t("Autoriser aussi les actions")}</label></div>
-          <button className="btn btn-sm btn-primary" onClick={async () => { setErr(""); try { setCle(await rpc("inst_ia_creer_cle", { p_libelle: libelle, p_actions: actions })); setLibelle(""); setActions(false); recharger() } catch (x) { setErr(x.message) } }}>{t("Créer une clé")}</button></div>
+        <ul className="small text-muted mb-0">
+          <li>{t("Votre assistant agit avec les droits du compte de votre délégation : il ne voit que ce que ce compte peut voir.")}</li>
+          <li>{t("Toute action faite en votre nom vous est d'abord présentée : rien n'est fait sans votre accord.")}</li>
+          <li>{t("Vos demandes passent par l'entreprise qui fournit votre assistant, qui peut les traiter hors du Cameroun ; aucun nom d'élève ne lui est transmis.")}</li>
+        </ul>
       </div></div>
       <div className="card mb-3"><div className="card-body">
         <h2 className="h6">{t("Ce que vous pouvez demander à votre assistant")}</h2>
         <p className="small">{t("Parlez-lui comme à un collaborateur, en français ou en anglais. Exemples :")}</p>
-        <div className="row g-3">{CAPACITES_IA.map(([titre, action, exemples]) => <div className="col-md-6" key={titre}>
-          <div className="small fw-semibold">{t(titre)} {action && <span className="badge text-bg-light border">{t("action")}</span>}</div>
+        <div className="row g-3">{EXEMPLES_IA[regional ? "region" : "departement"].map(([titre, exemples]) => <div className="col-md-6" key={titre}>
+          <div className="small fw-semibold">{t(titre)}</div>
           <ul className="small mb-0">{exemples.map((e) => <li key={e}>{t(e)}</li>)}</ul></div>)}</div>
-        <p className="small text-muted mt-3 mb-0">{t("Les actions exigent un accès « Consultation et actions ». L'assistant vous montre toujours un aperçu et n'agit qu'après votre accord ; il applique vos droits (un collaborateur n'agit que dans ses permissions, certaines opérations sont réservées au titulaire). Restent dans l'application : la gestion des collaborateurs, des clés d'IA et les exports PDF ou Excel.")}</p>
+        <p className="small text-muted mt-3 mb-0">{t("Pour les actions, cochez « Autoriser aussi les actions » lors de la connexion. Un collaborateur n'agit que dans ses propres droits, et certaines opérations sont réservées au titulaire. Restent dans l'application : la gestion des collaborateurs et les exports PDF ou Excel.")}</p>
       </div></div>
-      <div className="small mb-2">{t("Catégories de données autorisées par l'administrateur : ")}{d.categories.map((c) => t(CATEGORIES_IA[c] || c)).join(", ")}</div>
-      <h2 className="h6">{t("Accès")}</h2>
-      <div className="table-responsive"><table className="table table-sm"><thead><tr><th>{t("Accès")}</th><th>{t("Type")}</th><th>{t("Droits")}</th><th>{t("Créé le")}</th><th>{t("Expire le")}</th><th>{t("Dernier usage")}</th><th /></tr></thead>
-        <tbody>{acces.map((k) => <tr key={k.id}><td>{k.libelle || "—"} {k.apercu && <code className="small">{k.apercu}</code>}</td><td>{k.type === "oauth" ? t("Application connectée") : t("Clé")}</td>
-          <td>{k.actions ? t("Consultation et actions") : t("Consultation")}</td><td>{date(k.cree_le)}</td><td>{date(k.expire_le)}</td><td>{k.dernier_usage ? dateHeure(k.dernier_usage) : "—"}</td>
-          <td>{k.revoque_le ? <span className="small text-muted">{t("révoquée")}</span> : <button className="btn btn-sm btn-outline-danger" onClick={() => revoquer(k)}>{k.type === "oauth" ? t("Déconnecter") : t("Révoquer")}</button>}</td></tr>)}</tbody></table></div>
-      <h2 className="h6">{t("Derniers appels")}</h2>
-      <ul className="small">{d.appels.map((a, i) => <li key={i}>{dateHeure(a.le)} · {a.outil} · {a.resultat}</li>)}</ul>
+      <div className="card mb-3"><div className="card-body small">
+        <h2 className="h6">{t("Ce que votre assistant peut consulter")}</h2>
+        {d.categories.length ? <ul className="mb-0">{d.categories.map((c) => <li key={c}>{t(DONNEES_IA[c] || CATEGORIES_IA[c] || c)}</li>)}</ul>
+          : <p className="mb-0 text-muted">{t("Aucune donnée n'est ouverte aux assistants pour le moment.")}</p>}
+      </div></div>
+      <div className="card mb-3"><div className="card-body small">
+        <h2 className="h6">{t("Assistants connectés")}</h2>
+        {!connectes.length ? <p className="mb-0 text-muted">{t("Aucun assistant n'est connecté pour le moment. Suivez les trois étapes ci-dessus pour en connecter un.")}</p>
+          : <ul className="list-unstyled mb-0">{connectes.map((a) => <li key={a.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2">
+              <span><strong>{a.libelle || t("Assistant")}</strong> · {a.actions ? t("peut consulter et agir") : t("peut seulement consulter")}
+                <span className="text-muted"> · {t("connecté le {v0}", { v0: date(a.cree_le) })}{a.dernier_usage ? ` · ${t("dernière demande le {v0}", { v0: dateHeure(a.dernier_usage) })}` : ""}</span></span>
+              <button className="btn btn-sm btn-outline-danger" onClick={() => deconnecter(a)}>{t("Déconnecter")}</button></li>)}</ul>}
+      </div></div>
+      {d.appels.length > 0 && <div className="card"><div className="card-body small">
+        <h2 className="h6">{t("Dernières demandes faites par votre assistant")}</h2>
+        <ul className="mb-0">{d.appels.slice(0, 15).map((a, i) => <li key={i}>{dateHeure(a.le)} · {demandeIa(a.outil)}</li>)}</ul>
+      </div></div>}
     </>
   )
 }
@@ -616,7 +635,7 @@ function ParametresEspace({ espace, recharger }) {
           <Alerte>{err}</Alerte>
           {fiche && <FicheCode titre={fiche.nom} sousTitre={`${t("Collaborateur")} — ${delegation.nom}`} code={fiche.code} onTerminer={() => setFiche(null)}
             consignes={[t("Ouvrez la page de connexion des délégations : {v0}", { v0: ADRESSE_CONNEXION }), t("Dans « Collaborateur d'une délégation ? », saisissez ce code puis « Se connecter avec mon code »."),
-              t("Pour piloter votre espace depuis votre IA (Claude, Grok…), ouvrez la rubrique « IA & API » : vous y trouverez l'adresse du serveur MCP.")]} />}
+              t("Pour piloter votre espace depuis votre assistant d'IA (Claude, Grok…), ouvrez la rubrique « IA » : vous y trouverez l'adresse de connexion.")]} />}
           {fiche && <div className="mb-3 no-print"><Copier texte={fiche.code} libelle={t("Copier le code")} className="btn btn-sm btn-outline-primary" /></div>}
           <div className="row g-2 align-items-end mb-2">
             <div className="col-sm-6 col-lg-3"><label className="form-label small mb-1" htmlFor="co-nom">{t("Nom")}</label>
