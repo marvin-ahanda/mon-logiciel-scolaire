@@ -3,7 +3,7 @@
 // par le serveur ; les menus ne font que refléter le niveau et les permissions du compte.
 import { useEffect, useState } from "react"
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { Alerte, Chargement, FicheCode, useDonnees } from "../../composants/Communs.jsx"
+import { Actualisation, Alerte, Chargement, FicheCode, Squelette, useDonnees, useDonneesMemorisees } from "../../composants/Communs.jsx"
 import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { URL_MCP } from "../../lib/retour.js"
@@ -121,8 +121,9 @@ function AFaireMaintenant({ taches }) {
 function TableauDepartement({ recues = false, retards = false, membre }) {
   const camp = useCampagnes("etablissement")
   const accueil = !recues && !retards
-  const [d, erreur] = useDonnees(() => (camp.id ? rpc("inst_tableau_departement", { p_campagne: camp.id }) : Promise.resolve(null)), [camp.id])
-  const [syntheses] = useDonnees(() => (accueil ? rpc("inst_syntheses") : Promise.resolve([])), [accueil])
+  // même donnée pour le tableau de bord, les fiches reçues et les retards : passer d'un écran à l'autre est immédiat
+  const [d, erreur, , actualisation] = useDonneesMemorisees(camp.id ? `tableau:${camp.id}` : null, () => rpc("inst_tableau_departement", { p_campagne: camp.id }))
+  const [syntheses] = useDonneesMemorisees(accueil ? "syntheses" : null, () => rpc("inst_syntheses"))
   const [params] = useSearchParams()
   const [filtre, setFiltre] = useState(params.get("statut") || ""), [choix, setChoix] = useState([]), [info, setInfo] = useState(""), [err, setErr] = useState("")
   if (camp.erreur || erreur) return <Alerte>{camp.erreur || erreur}</Alerte>
@@ -141,7 +142,8 @@ function TableauDepartement({ recues = false, retards = false, membre }) {
       <h1 className="h4">{retards ? t("Établissements en retard") : recues ? t("Fiches statistiques reçues") : t("Tableau de bord départemental")}</h1>
       <SelecteurCampagne {...camp} vide={<EcranVide texte={t("Aucune campagne n'est encore fixée : sans elle, les établissements ne peuvent pas vous envoyer leur fiche.")}
         action={peut(membre, "examen") || membre?.role === "titulaire" ? <Link className="btn btn-primary btn-sm" to="/institution/campagnes">{t("Fixer une campagne")}</Link> : null} />} />
-      {!d ? (camp.id ? <Chargement /> : null) : <>
+      <Actualisation actif={actualisation} />
+      {!d ? (camp.id || !camp.charge ? <Squelette compteurs={accueil ? 9 : 0} lignes={6} /> : null) : <>
         {accueil && <AFaireMaintenant taches={aFaireDepartement(d, syntheses, camp.periode)} />}
         {accueil && <Compteurs items={[
           ["Établissements", c.etablissements, "", "Établissements confirmés de votre département."],
@@ -298,16 +300,17 @@ function VueSynthese({ pub }) {
 /** Consolidation (départementale ou régionale) : reçues, manquantes, en correction ; calcul pondéré, jamais zéro pour un manquant. */
 function Consolidation({ niveau }) {
   const camp = useCampagnes(niveau)
-  const [c, erreur] = useDonnees(() => (camp.id ? rpc("inst_consolidation", { p_campagne: camp.id }) : Promise.resolve(null)), [camp.id])
+  const [c, erreur, , actualisation] = useDonneesMemorisees(camp.id ? `consolidation:${camp.id}` : null, () => rpc("inst_consolidation", { p_campagne: camp.id }))
   if (camp.erreur || erreur) return <Alerte>{camp.erreur || erreur}</Alerte>
   return (
     <>
       <h1 className="h4">{niveau === "departement" ? t("Analyse et consolidation régionale") : t("Analyse et consolidation")}</h1>
       <SelecteurCampagne {...camp} />
+      <Actualisation actif={actualisation} />
       {c && !c.recus && <EcranVide texte={niveau === "departement"
         ? t("Aucune synthèse départementale reçue pour cette période : la consolidation se remplira automatiquement à chaque synthèse reçue. Rien à faire pour l'instant.")
         : t("Aucune fiche reçue pour cette période : la consolidation se remplira automatiquement à chaque fiche reçue. Rien à faire pour l'instant.")} />}
-      {!c ? (camp.id ? <Chargement /> : null) : !c.recus ? null : <>
+      {!c ? (camp.id || !camp.charge ? <Squelette compteurs={6} lignes={8} /> : null) : !c.recus ? null : <>
         <Compteurs items={[["Attendues", c.attendus], ["Reçues", c.recus, "primary"], ["Manquantes", c.manquants, c.manquants ? "danger" : ""],
           ["En attente de correction", c.en_correction, c.en_correction ? "warning" : ""], ["Fiches consolidées", c.nb_fiches], ["Observations", c.nb_observations]]} />
         {c.campagne?.type === "regionale" && <BandeauRetraitRegionales delegation />}

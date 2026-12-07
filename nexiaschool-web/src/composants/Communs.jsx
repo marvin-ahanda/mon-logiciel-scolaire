@@ -1,5 +1,6 @@
 import { Component, useEffect, useState } from "react"
 import { t } from "../i18n.jsx"
+import { ecrireMemoire, lireMemoire, reprendreAvance } from "../lib/memoireDonnees.js"
 
 export function Alerte({ type = "danger", children, onFermer }) {
   if (!children) return null
@@ -48,6 +49,43 @@ export function useDonnees(charger, deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, version])
   return [etat.donnees, etat.erreur, () => setVersion((v) => v + 1)]
+}
+
+/**
+ * Comme useDonnees, avec une mémoire par clé (cle null : rien à charger). Un écran déjà ouvert s'affiche aussitôt avec
+ * ses données précédentes pendant qu'elles s'actualisent. Renvoie [donnees, erreur, recharger, actualisation].
+ */
+export function useDonneesMemorisees(cle, charger) {
+  const [etat, setEtat] = useState(() => ({ donnees: cle ? lireMemoire(cle) : null, erreur: "", enCours: !!cle }))
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let actif = true
+    if (!cle) { setEtat({ donnees: null, erreur: "", enCours: false }); return }
+    setEtat({ donnees: lireMemoire(cle), erreur: "", enCours: true })
+    const avance = reprendreAvance(cle)
+    ;(avance ? avance.catch(() => charger()) : charger()).then((donnees) => { ecrireMemoire(cle, donnees); if (actif) setEtat({ donnees, erreur: "", enCours: false }) })
+      .catch((e) => actif && setEtat((x) => ({ ...x, erreur: e.message, enCours: false })))
+    return () => { actif = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle, version])
+  return [etat.donnees, etat.erreur, () => setVersion((v) => v + 1), etat.enCours && etat.donnees !== null]
+}
+
+/** Premier chargement d'un écran : silhouette grise de la page (compteurs et lignes) au lieu d'un écran vide. */
+export function Squelette({ compteurs = 0, lignes = 5 }) {
+  return (
+    <div className="placeholder-glow" role="status" aria-label={t("Chargement…")}>
+      {compteurs > 0 && <div className="row g-2 mb-3">{Array.from({ length: compteurs }, (_, i) => (
+        <div className="col-6 col-md-4 col-xl-3" key={i}><div className="border rounded p-2"><span className="placeholder col-4 mb-1" /><br /><span className="placeholder col-8" /></div></div>))}</div>}
+      {Array.from({ length: lignes }, (_, i) => <p className="mb-2" key={i}><span className="placeholder col-12" /></p>)}
+    </div>
+  )
+}
+
+/** Données affichées en cours d'actualisation (les précédentes restent visibles). */
+export function Actualisation({ actif }) {
+  return <div className="small text-muted" style={{ minHeight: "1.25rem" }} aria-live="polite">
+    {actif && <><span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />{t("Actualisation…")}</>}</div>
 }
 
 /**

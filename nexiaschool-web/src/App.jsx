@@ -25,7 +25,15 @@ function PageIntrouvable() {
   )
 }
 
-const page = (charger, nom = "default") => lazy(() => charger().then((m) => ({ default: m[nom] })))
+// Page chargée à la demande. precharger() la télécharge à l'avance : une fois là, elle s'affiche sans passer par
+// l'écran d'attente (React retarde d'environ 300 ms l'affichage d'une page qui a dû attendre son code).
+function page(charger, nom = "default") {
+  let module = null
+  const prendre = (m) => (module = { default: m[nom] })
+  const composant = lazy(() => (module ? { then: (ok) => ok(module) } : charger().then(prendre)))
+  composant.precharger = () => { if (!module) charger().then(prendre).catch(() => {}) }
+  return composant
+}
 const Developpeur = page(() => import("./pages/Developpeur.jsx"))
 const Developpeurs = page(() => import("./pages/Developpeurs.jsx"))
 const OAuthAutoriser = page(() => import("./pages/OAuthAutoriser.jsx"))
@@ -77,6 +85,8 @@ const InscriptionDelegue = page(() => import("./pages/institution/Acces.jsx"), "
 const ConnexionDelegue = page(() => import("./pages/institution/Acces.jsx"), "ConnexionDelegue")
 const FichesStatistiques = page(() => import("./pages/institution/Etablissement.jsx"))
 const CourriersInstitutionnels = page(() => import("./pages/institution/Etablissement.jsx"), "CourriersInstitutionnels")
+// espace d'une délégation ouvert directement (lien, rechargement) : son code part en même temps que la session
+if (typeof location !== "undefined" && /\/institution(\/(?!connexion|inscription)|$)/.test(location.pathname)) EspaceInstitution.precharger()
 const Console = lazy(() => import("./pages/Console.jsx"))      // chargée seulement par le propriétaire
 const ConsultationEdt = lazy(() => import("./pages/edt/Consultation.jsx"))   // emplois du temps publiés
 

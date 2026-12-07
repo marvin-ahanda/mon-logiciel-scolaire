@@ -4,6 +4,8 @@ import { adresseLogo } from "./lib/logo.js"
 import { droitEffectif, offreEffective } from "./lib/offres.js"
 import { rpc, sessionLocale, supabase, verifier } from "./supabase.js"
 import { estPagePublique } from "./lib/seo-pages.js"
+import { changerCompteMemoire, lancerAvance } from "./lib/memoireDonnees.js"
+import { cleCampagnes, niveauxSuivis } from "./lib/periodeDelegation.js"
 
 const Contexte = createContext(null)
 
@@ -38,6 +40,18 @@ async function lireInstitution() {
   return data
 }
 
+/**
+ * Indice gardé sur l'appareil : ce compte a ouvert l'espace de cette délégation la dernière fois ({ id, niveau }, rien
+ * d'autre). Il sert seulement à lancer plus tôt, en parallèle, des lectures que le serveur contrôle comme d'habitude.
+ */
+const cleDelegation = (uid) => `nexiaschool.delegation.${uid}`
+function delegationConnue(uid) {
+  try { const d = JSON.parse(localStorage.getItem(cleDelegation(uid)) || "null"); return d && typeof d.id === "string" && ["departement", "region"].includes(d.niveau) ? d : null } catch { return null }
+}
+function noterDelegation(uid, d) {
+  try { if (d) localStorage.setItem(cleDelegation(uid), JSON.stringify({ id: d.id, niveau: d.niveau })); else localStorage.removeItem(cleDelegation(uid)) } catch { /* stockage indisponible */ }
+}
+
 /** Droits effectifs de l'établissement, fonction par fonction (offre + réglages de la plateforme), gardés sur l'appareil. */
 async function lireFonctions(etablissementId) {
   const cle = `nexiaschool.fonctions.${etablissementId}`
@@ -69,8 +83,14 @@ export function SessionProvider({ children }) {
   const [etat, setEtat] = useState(() => ({ pret: affichageImmediat(), session: null, profil: null, etablissement: null, exercice: null }))
 
   const charger = useCallback(async (session) => {
+    changerCompteMemoire(session?.user?.id || null)
     if (!session) return setEtat({ pret: true, session: null, profil: null, etablissement: null, exercice: null })
     try {
+      // compte de délégation déjà vu sur cet appareil : ses deux lectures partent tout de suite, en parallèle
+      // (même ordre de décision qu'avant ; seul le temps d'attente change)
+      const connue = delegationConnue(session.user.id)
+      const avance = connue ? [lireEnseignant(), lireInstitution()] : null
+      if (connue) lancerAvance(cleCampagnes(connue), Promise.all(niveauxSuivis(connue).map((n) => rpc("inst_campagnes_lire", { p_niveau: n }))))
       const [profil, compte] = await Promise.all([
         supabase.from("personnels").select(COLONNES_PERSONNEL).eq("id", session.user.id).maybeSingle().then(verifier),
         supabase.rpc("mon_compte").then(({ data }) => data || {}),
@@ -84,10 +104,11 @@ export function SessionProvider({ children }) {
       }
       if (!profil) {
         // enseignant indépendant (SmartEval) : compte sans établissement
-        const enseignant = await lireEnseignant()
+        // (les deux lectures partent ensemble ; l'espace enseignant reste prioritaire, comme avant)
+        const [enseignant, institution] = await Promise.all(avance || [lireEnseignant(), lireInstitution()])
         if (enseignant?.compte) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, enseignant, proprietaire })
         // délégation départementale ou régionale (compte validé, ou demande de compte en cours)
-        const institution = await lireInstitution()
+        noterDelegation(session.user.id, institution?.membre ? institution.delegation : null)
         if (institution) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, institution, proprietaire })
         const email = session.user.email || ""
         // compte personnel (Google, ou adresse e-mail et mot de passe, sans confirmation par e-mail) encore sans espace :
@@ -95,6 +116,7 @@ export function SessionProvider({ children }) {
         const compteReel = google || (!!email && !email.endsWith(".invalid"))
         if (compteReel) return setEtat({ pret: true, session, profil: null, etablissement: null, exercice: null, sansEtablissement: true, sansCompte: true, proprietaire })
       }
+      if (profil && connue) noterDelegation(session.user.id, null)
       if (!profil || !profil.actif) {
         await supabase.auth.signOut()
         return setEtat({ pret: true, session: null, profil: null, etablissement: null, exercice: null })

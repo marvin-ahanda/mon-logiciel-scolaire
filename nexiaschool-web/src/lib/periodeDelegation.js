@@ -73,6 +73,11 @@ export function periodeSuivante(campagnes = [], aujourdhui = new Date()) {
   return permises.includes(p.exercice) ? p : { exercice: courante, periode: trimestreDuJour(aujourdhui) }
 }
 
+/** Niveaux de campagne suivis : DDES → fiches des établissements ; DRES → synthèses départementales, puis sa synthèse régionale. */
+export const niveauxSuivis = (delegation) => (delegation.niveau === "region" ? ["departement", "region"] : ["etablissement"])
+/** Clé de mémoire des campagnes suivies par une délégation (partagée par la session et l'espace). */
+export const cleCampagnes = (delegation) => `campagnes:${delegation.id}`
+
 /** Lecture et écriture de la période choisie (mémorisée pour la session du navigateur, par délégation). */
 const cle = (delegation) => `nexiaschool.periode.${delegation}`
 export function lirePeriode(delegation, stockage = globalThis.sessionStorage) {
