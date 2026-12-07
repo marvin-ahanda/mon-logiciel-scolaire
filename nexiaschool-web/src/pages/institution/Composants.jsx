@@ -6,6 +6,8 @@ import { dateHeure, date } from "../../lib/format.js"
 import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, INDICATEURS_ER, MENTION_FORMULES, periode, statutFiche, tauxLigne } from "../../lib/institution.js"
 import { calculLigne, totaliserER } from "../../lib/fichesRegionales.js"
 import { rpc, supabase, verifier } from "../../supabase.js"
+import { campagneDeLaPeriode, periodeParDefaut } from "../../lib/periodeDelegation.js"
+import { usePeriode } from "./Periode.jsx"
 import { locale, t } from "../../i18n.jsx"
 
 export const nombre = (v) => (v === null || v === undefined ? "—" : v === "na" ? "NA" : new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(v))
@@ -43,26 +45,38 @@ export function ChoixLocalisation({ valeur, onChange, departementRequis = true, 
   )
 }
 
-/** Choix d'une campagne (année scolaire + période) d'un niveau donné. */
+/**
+ * Campagnes d'un niveau et campagne de la période de travail commune (Periode.jsx). Les niveaux suivis par la délégation
+ * sont lus dans la liste partagée (aucun nouvel appel) ; changer de campagne change la période de toutes les rubriques.
+ */
 export function useCampagnes(niveau) {
-  const [campagnes, erreur] = useDonnees(() => rpc("inst_campagnes_lire", { p_niveau: niveau }), [niveau])
-  const [id, setId] = useState("")
-  useEffect(() => {
-    if (!id && campagnes?.length) setId((campagnes.find((c) => c.etat === "ouverte") || campagnes[0]).id)
-  }, [campagnes, id])
-  return { campagnes: campagnes || [], erreur, id, setId, campagne: (campagnes || []).find((c) => c.id === id) }
+  const ctx = usePeriode()
+  const partagees = ctx.campagnesParNiveau?.[niveau]
+  const [propres, erreur] = useDonnees(() => (ctx.niveaux.includes(niveau) ? Promise.resolve(null) : rpc("inst_campagnes_lire", { p_niveau: niveau })), [niveau])
+  const campagnes = partagees || propres
+  const periodeTravail = ctx.periode || (campagnes ? periodeParDefaut([campagnes]) : null)
+  const campagne = campagneDeLaPeriode(campagnes || [], periodeTravail)
+  const setId = (id) => { const c = (campagnes || []).find((x) => x.id === id); if (c) ctx.setPeriode({ exercice: c.exercice, periode: c.periode }) }
+  return { campagnes: campagnes || [], charge: !!campagnes, erreur: erreur || ctx.erreur, id: campagne?.id || "", setId, campagne, periode: periodeTravail }
 }
 
-export function SelecteurCampagne({ campagnes, id, setId }) {
-  if (!campagnes.length) return <div className="alert alert-light border small mb-3">{t("Aucune campagne n'est encore configurée. Le titulaire de la délégation la crée dans « Campagnes et formules ».")} <Link to="/institution/campagnes">{t("Ouvrir « Campagnes et formules »")}</Link></div>
+/** Sélecteur de période (campagnes du niveau). Sans campagne pour la période de travail : le dit, sans en choisir une autre en silence. */
+export function SelecteurCampagne({ campagnes, id, setId, periode: p, charge = true, vide }) {
+  if (!charge) return null
+  if (!campagnes.length) return vide || <div className="alert alert-light border small mb-3">{t("Aucune campagne n'est encore configurée. Le titulaire de la délégation la crée dans « Campagnes et formules ».")} <Link to="/institution/campagnes">{t("Ouvrir « Campagnes et formules »")}</Link></div>
+  const c = campagnes.find((x) => x.id === id)
   return (
-    <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <label className="small text-muted" htmlFor="sel-campagne">{t("Période")}</label>
-      <select className="form-select form-select-sm w-auto" id="sel-campagne" value={id} onChange={(e) => setId(e.target.value)}>
-        {campagnes.map((c) => <option key={c.id} value={c.id}>{`${c.exercice} — ${periode(c.periode)}${c.type === "regionale" ? ` — ${t("Évaluations régionales")}` : ""}`}</option>)}
-      </select>
-      {(() => { const c = campagnes.find((x) => x.id === id); return c && <span className="small text-muted">{t("Échéance : ")}{date(c.echeance_effective)}{c.prolongation ? ` (${t("prolongée")})` : ""}</span> })()}
-    </div>
+    <>
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <label className="small text-muted" htmlFor="sel-campagne">{t("Période")}</label>
+        <select className="form-select form-select-sm w-auto" id="sel-campagne" value={id} onChange={(e) => setId(e.target.value)}>
+          {!c && p && <option value="">{`${p.exercice} — ${periode(p.periode)} (${t("aucune campagne")})`}</option>}
+          {campagnes.map((x) => <option key={x.id} value={x.id}>{`${x.exercice} — ${periode(x.periode)}${x.type === "regionale" ? ` — ${t("Évaluations régionales")}` : ""}`}</option>)}
+        </select>
+        {c && <span className="small text-muted">{t("Échéance : ")}{date(c.echeance_effective)}{c.prolongation ? ` (${t("prolongée")})` : ""}</span>}
+      </div>
+      {!c && p && <div className="alert alert-light border small mb-3">{t("Aucune campagne n'est fixée pour le {v0} {v1} dans cette rubrique. Choisissez une autre période ci-dessus, ou fixez-la dans « Campagnes et formules ».", { v0: periode(p.periode), v1: p.exercice })} <Link to="/institution/campagnes">{t("Ouvrir « Campagnes et formules »")}</Link></div>}
+    </>
   )
 }
 

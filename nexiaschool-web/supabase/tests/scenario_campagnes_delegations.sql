@@ -189,4 +189,19 @@ do $$ begin perform public.console_inst_campagne(jsonb_build_object('id', curren
 exception when insufficient_privilege then raise notice 'ok : console : aucune campagne créée ni modifiée'; end $$;
 select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.console_inst_parametres(null) -> 'campagnes') x where x ->> 'id' = :'cm1' and x ->> 'auteur' is not null),
   'console : les campagnes des délégations sont visibles, avec leur auteur');
+-- Nombre réel de destinataires prévenus, renvoyé à l'enregistrement (0077)
+set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_campagne_enregistrer_detail(json_build_object('exercice', '2027-2028', 'periode', 't2', 'ouverture', '2028-01-05', 'echeance', '2028-01-30')::jsonb) as det \gset
+reset role;
+select pg_temp.verifier(((:'det')::jsonb ->> 'prevenus')::int > 0 and ((:'det')::jsonb ->> 'prevenus')::int = (select count(*) from public.inst_notifications where objet_id = ((:'det')::jsonb ->> 'id')::uuid)
+  and ((:'det')::jsonb ->> 'prevenus')::int = (select count(*) from public.etablissements e join public.inst_delegations d on d.departement_id = e.departement_id
+        join public.inst_membres m on m.delegation_id = d.id where m.user_id = :'D1N' and e.rattachement_statut in ('declare', 'verifie')),
+  'campagne : le nombre de destinataires prévenus renvoyé est le nombre réel de notifications');
+set role authenticated;
+select public.inst_campagne_enregistrer_detail(json_build_object('id', (:'det')::jsonb ->> 'id', 'ouverture', '2028-01-05', 'echeance', '2028-01-30')::jsonb) ->> 'prevenus' as det2 \gset
+select pg_temp.verifier(:'det2' = '0', 'campagne : modification sans changement de dates, personne n''est prévenu (et le message le dit)');
+select pg_temp.etre(:'R1') \g /dev/null
+select public.inst_campagne_enregistrer_detail(json_build_object('niveau', 'region', 'exercice', '2027-2028', 'periode', 't2', 'ouverture', '2028-01-05', 'echeance', '2028-02-28')::jsonb) ->> 'prevenus' as det3 \gset
+select pg_temp.verifier(:'det3' = '0', 'campagne : la campagne de la synthèse régionale ne prévient personne');
 reset role;

@@ -43,6 +43,7 @@ describe("libellés traduits à l'affichage", () => {
     ["lib/institution.js", /export const TYPES_COURRIER = (\{[^\n]*\})/], ["lib/institution.js", /export const AIDES_COURRIER = (\{[\s\S]*?\n\})/],
     ["pages/institution/Espace.jsx", /const EXEMPLES_IA = (\{[\s\S]*?\n\})/], ["pages/institution/Espace.jsx", /const DONNEES_IA = (\{[^\n]*\})/],
     ["pages/institution/Espace.jsx", /const DEMANDES_IA = (\{[\s\S]*?\n\})/],
+    ["pages/institution/Calendrier.jsx", /const AIDES_NIVEAU = (\{[\s\S]*?\n\})/],
   ]
   it.each(CONSTANTES)("%s", (f, re) => {
     const m = lire(f).match(re)

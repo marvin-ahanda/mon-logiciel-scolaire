@@ -17,6 +17,7 @@ import { BadgeStatut, HistoriqueFiche, ListeAnomalies, Notifications, Piece, Sel
 import { LectureCourrier } from "./Etablissement.jsx"
 import { AccesExceptionnels, CampagnesDelegation } from "./Calendrier.jsx"
 import ResultatsDelegation from "./Resultats.jsx"
+import { PeriodeDelegation } from "./Periode.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
@@ -66,7 +67,7 @@ function Cadre({ espace, recharger }) {
               {t(l)}{to === "notifications" && espace.non_lues > 0 && <span className="badge text-bg-danger ms-1">{espace.non_lues}</span>}</NavLink></li>))}</ul>
           <p className="small text-muted mt-4">{t("NexIA School est un service indépendant, non mandaté par le MINESEC.")}</p>
         </aside>
-        <main className="col py-3">
+        <main className="col py-3"><PeriodeDelegation delegation={delegation}>
           <Routes>
             <Route index element={regional ? <TableauRegion /> : <TableauDepartement />} />
             <Route path="resultats" element={<ResultatsDelegation membre={membre} regional={regional} />} />
@@ -86,7 +87,7 @@ function Cadre({ espace, recharger }) {
             <Route path="parametres" element={<ParametresEspace espace={espace} recharger={recharger} />} />
             <Route path="*" element={<Navigate to="/institution" replace />} />
           </Routes>
-        </main>
+        </PeriodeDelegation></main>
       </div></div>
     </>
   )

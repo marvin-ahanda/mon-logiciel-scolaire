@@ -1,10 +1,12 @@
 // Espace des délégations : « Campagnes et formules » (calendrier fixé par la délégation elle-même) et
 // « Accès exceptionnels » (accordés et révoqués par la délégation régionale). Le serveur vérifie tous les droits.
 import { useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
-import { PERIODES, TYPES_CAMPAGNE, periode, typeCampagne } from "../../lib/institution.js"
+import { PERIODES, TYPES_CAMPAGNE, accord, periode, typeCampagne } from "../../lib/institution.js"
+import { anneeScolaire, anneeSuivante, dateDuJour, periodeSuivante } from "../../lib/periodeDelegation.js"
+import { usePeriode } from "./Periode.jsx"
 import { rpc } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
 
@@ -24,26 +26,28 @@ export function controlerCampagne(f) {
   return ""
 }
 
-/** Année scolaire proposée par défaut : celle qui commence en septembre. */
-export function anneeCourante(aujourdhui = new Date()) {
-  const a = aujourdhui.getFullYear() - (aujourdhui.getMonth() < 8 ? 1 : 0)
-  return `${a}-${a + 1}`
-}
+/** Année scolaire proposée par défaut : celle qui a commencé en septembre (règle commune : lib/periodeDelegation.js). */
+export const anneeCourante = anneeScolaire
 
-const vide = (annee, niveau) => ({ niveau, exercice: annee, periode: "t1", type: "pedagogique", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT })
+/** Nouvelle campagne : année en cours, trimestre qui suit la dernière campagne de ce niveau, ouverture aujourd'hui. */
+export const vide = (niveau, campagnes = [], aujourdhui = new Date()) => {
+  const p = periodeSuivante(campagnes.filter((c) => (c.niveau || niveau) === niveau && !c.nationale), aujourdhui)
+  return { niveau, exercice: p.exercice, periode: p.periode, type: "pedagogique", ouverture: dateDuJour(aujourdhui), echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT }
+}
 const versServeur = (f) => ({ ...f, exercice: (f.exercice || "").trim(), alertes_jours: f.alertes.split(",").map((x) => x.trim()).filter(Boolean) })
 
 /** Formulaire de campagne (création ou modification), commun à la Console et aux délégations. */
-export function FormulaireCampagne({ valeur, setValeur, annees = [], onEnregistrer, onAnnuler, occupe, niveauChoix }) {
+export function FormulaireCampagne({ valeur, setValeur, onEnregistrer, onAnnuler, occupe, niveauChoix }) {
   const f = valeur
   const maj = (k) => (e) => setValeur({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value })
+  const courante = anneeScolaire(), annees = [courante, anneeSuivante(courante)]
   return (
     <div className="row g-2">
       {niveauChoix}
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-annee">{t("Année scolaire")}</label>
-        <input id="camp-annee" className="form-control form-control-sm" list="camp-annees" disabled={!!f.id} value={f.exercice} onChange={maj("exercice")} />
-        <datalist id="camp-annees">{annees.map((a) => <option key={a} value={a} />)}</datalist>
-        <div className="form-text">{t("Exemple : 2026-2027")}</div></div>
+        {f.id ? <input id="camp-annee" className="form-control form-control-sm" disabled value={f.exercice} />
+          : <select id="camp-annee" className="form-select form-select-sm" value={f.exercice} onChange={maj("exercice")}>
+              {[...new Set([...annees, f.exercice].filter(Boolean))].map((a) => <option key={a} value={a}>{a === courante ? t("{v0} (en cours)", { v0: a }) : a}</option>)}</select>}</div>
       <div className="col-sm-4 col-lg-2"><label className="form-label small" htmlFor="camp-periode">{t("Période")}</label>
         <select id="camp-periode" className="form-select form-select-sm" disabled={!!f.id} value={f.periode} onChange={maj("periode")}>
           {Object.keys(PERIODES).map((k) => <option key={k} value={k}>{periode(k)}</option>)}</select></div>
@@ -88,27 +92,44 @@ export function TableauCampagnes({ campagnes, onModifier, peutModifier = () => t
 }
 
 const NIVEAUX_CAMPAGNE = { etablissement: "Fiches des établissements", departement: "Synthèses départementales", region: "Ma synthèse régionale" }
+const AIDES_NIVEAU = {
+  departement: "Définissez la période et l'échéance auxquelles les DDES doivent vous remettre leur synthèse.",
+  region: "Définissez le calendrier de votre propre synthèse, que vous remettez au niveau national.",
+}
 
 /** « Campagnes et formules » de la délégation : la DDES fixe les campagnes de ses établissements, la DRES celles des synthèses départementales
  *  et celle de sa propre synthèse régionale. */
 export function CampagnesDelegation() {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_campagnes_gerer"), [])
+  const travail = usePeriode()
+  const [params] = useSearchParams()
   const [f, setF] = useState(null), [msg, setMsg] = useState({ type: "", texte: "" }), [occupe, setOccupe] = useState(false)
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
   const etab = d.niveau === "etablissement"
   const niveaux = d.niveaux || [d.niveau]
-  const form = f || vide(d.annees[0] || anneeCourante(), d.niveau)
+  const demande = params.get("pour") === "region" && niveaux.includes("region") ? "region" : d.niveau
+  const form = f || vide(demande, d.campagnes)
+  const choisirNiveau = (n) => setF(vide(n, d.campagnes))
   async function enregistrer() {
     const e = controlerCampagne(form)
     if (e) { setMsg({ type: "danger", texte: e }); return }
     setOccupe(true); setMsg({ type: "", texte: "" })
     try {
-      await rpc("inst_campagne_enregistrer", { p: versServeur(form) })
-      setMsg({ type: "success", texte: form.id ? t("Calendrier mis à jour : les destinataires ont été prévenus si les dates ont changé.")
-                                             : form.niveau === "region" ? t("Campagne de votre synthèse régionale créée.")
-                                             : t("Campagne créée : {v0} destinataire(s) prévenu(s).", { v0: d.destinataires }) })
-      setF(null); recharger()
+      const r = await rpc("inst_campagne_enregistrer_detail", { p: versServeur(form) })
+      const n = r?.prevenus ?? 0
+      setMsg({ type: "success", texte: form.niveau === "region"
+          ? (form.id ? t("Calendrier de votre synthèse régionale mis à jour.") : t("Campagne de votre synthèse régionale créée. Vous la retrouvez dans « Ma synthèse régionale » pour préparer votre synthèse."))
+        : !n ? (form.id ? t("Calendrier mis à jour. Personne n'a été prévenu : les dates n'ont pas changé, ou aucun destinataire n'est encore inscrit.")
+            : form.niveau === "departement" ? t("Campagne créée. Aucune délégation départementale n'est encore inscrite dans votre région : personne n'a été prévenu.")
+            : t("Campagne créée. Aucun établissement n'est encore rattaché à votre département : personne n'a été prévenu."))
+        : form.niveau === "departement"
+          ? accord(n, form.id ? "Calendrier mis à jour. {v0} délégation départementale (DDES) a été prévenue." : "Campagne créée. {v0} délégation départementale (DDES) a été prévenue.",
+                      form.id ? "Calendrier mis à jour. Les {v0} délégations départementales (DDES) ont été prévenues." : "Campagne créée. Les {v0} délégations départementales (DDES) ont été prévenues.")
+          : accord(n, form.id ? "Calendrier mis à jour. {v0} établissement a été prévenu." : "Campagne créée. {v0} établissement a été prévenu.",
+                      form.id ? "Calendrier mis à jour. Les {v0} établissements ont été prévenus." : "Campagne créée. Les {v0} établissements ont été prévenus.") })
+      if (!form.id) travail.setPeriode({ exercice: form.exercice, periode: form.periode })
+      setF(null); recharger(); travail.recharger()
     } catch (x) { setMsg({ type: "danger", texte: x.message }) } finally { setOccupe(false) }
   }
   const modifier = (c) => { setMsg({ type: "", texte: "" }); setF({ id: c.id, niveau: c.niveau, exercice: c.exercice, periode: c.periode, type: c.type, ouverture: c.ouverture, echeance: c.echeance,
@@ -123,10 +144,11 @@ export function CampagnesDelegation() {
       {d.peut_modifier
         ? <div className="card mb-3"><div className="card-body">
             <h2 className="h6">{form.id ? t("Modifier la campagne {v0} — {v1}", { v0: form.exercice, v1: periode(form.periode) }) : t("Nouvelle campagne")}</h2>
-            <FormulaireCampagne valeur={form} setValeur={setF} annees={d.annees} onEnregistrer={enregistrer} onAnnuler={() => setF(null)} occupe={occupe}
-              niveauChoix={niveaux.length > 1 && <div className="col-sm-8 col-lg-4"><label className="form-label small" htmlFor="camp-niveau">{t("Campagne pour")}</label>
-                <select id="camp-niveau" className="form-select form-select-sm" disabled={!!form.id} value={form.niveau} onChange={(e) => setF({ ...form, niveau: e.target.value })}>
-                  {niveaux.map((k) => <option key={k} value={k}>{t(NIVEAUX_CAMPAGNE[k])}</option>)}</select></div>} />
+            <FormulaireCampagne valeur={form} setValeur={setF} onEnregistrer={enregistrer} onAnnuler={() => setF(null)} occupe={occupe}
+              niveauChoix={niveaux.length > 1 && <div className="col-12"><label className="form-label small" htmlFor="camp-niveau">{t("Campagne pour")}</label>
+                <select id="camp-niveau" className="form-select form-select-sm" style={{ maxWidth: 360 }} aria-describedby="camp-niveau-aide" disabled={!!form.id} value={form.niveau} onChange={(e) => choisirNiveau(e.target.value)}>
+                  {niveaux.map((k) => <option key={k} value={k}>{t(NIVEAUX_CAMPAGNE[k])}</option>)}</select>
+                <div className="form-text" id="camp-niveau-aide">{AIDES_NIVEAU[form.niveau] && t(AIDES_NIVEAU[form.niveau])} {t("Les DDES fixent elles-mêmes les campagnes de leurs établissements.")}</div></div>} />
           </div></div>
         : <div className="alert alert-light border small">{t("Seul le titulaire de la délégation crée ou modifie les campagnes.")}</div>}
       {niveaux.map((k) => <div key={k}>

@@ -7,6 +7,7 @@ import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, note, pourcentage } from "../../lib/format.js"
 import { evolution, fusionnerNiveaux, lignesClasses, lignesRegionales, seriesCourbe } from "../../lib/resultatsAuto.js"
 import { rpc } from "../../supabase.js"
+import { usePeriode } from "./Periode.jsx"
 import { t } from "../../i18n.jsx"
 import { Barres, Courbes, Tuiles } from "../pv/Graphiques.jsx"
 import { Statut, libelleCourt, libellePeriode } from "../ResultatsAutomatiques.jsx"
@@ -14,9 +15,20 @@ import { Statut, libelleCourt, libellePeriode } from "../ResultatsAutomatiques.j
 const n2 = (v) => (v === null || v === undefined ? "—" : note(v))
 
 export default function ResultatsDelegation({ membre, regional }) {
+  // Résultats trimestriels : même période de travail que les autres rubriques (Periode.jsx) ; la changer ici la change partout.
+  const travail = usePeriode()
+  const commune = travail.periode && ["t1", "t2", "t3"].includes(travail.periode.periode) ? travail.periode : null
   const [type, setType] = useState("trimestriel")
-  const [exercice, setExercice] = useState("")
-  const [periode, setPeriode] = useState(null)
+  const [exerciceLocal, setExerciceLocal] = useState("")
+  const [periodeLocale, setPeriodeLocale] = useState(null)
+  const trim = type === "trimestriel"
+  const exercice = trim && commune && !exerciceLocal ? commune.exercice : exerciceLocal
+  const periode = trim && commune && !periodeLocale ? commune.periode : periodeLocale
+  const setExercice = (x) => { if (trim && commune && x) { setExerciceLocal(""); travail.setPeriode({ exercice: x, periode: commune.periode }) } else setExerciceLocal(x) }
+  const setPeriode = (p) => {
+    if (trim && ["t1", "t2", "t3"].includes(p)) { setPeriodeLocale(null); setExerciceLocal(""); travail.setPeriode({ exercice: exercice || commune?.exercice, periode: p }) }
+    else setPeriodeLocale(p)
+  }
   const [departement, setDepartement] = useState("")
   const [etablissement, setEtablissement] = useState("")
   const [niveau, setNiveau] = useState("")
@@ -50,9 +62,9 @@ export default function ResultatsDelegation({ membre, regional }) {
           <button type="button" className={`btn btn-sm ${!reg ? "btn-primary" : "btn-outline-primary"}`} onClick={() => changerType("trimestriel")}>{t("Résultats trimestriels")}</button>
           <button type="button" className={`btn btn-sm ${reg ? "btn-primary" : "btn-outline-primary"}`} onClick={() => changerType("regional")}>{t("Évaluations régionales")}</button>
         </div>
-        {d?.exercices?.length > 0 && (
+        {(d?.exercices?.length > 0 || d?.exercice) && (
           <select className="form-select form-select-sm w-auto" aria-label={t("Année scolaire")} value={d.exercice || ""} onChange={(e) => { setExercice(e.target.value); setPeriode(null) }}>
-            {[...d.exercices].sort().reverse().map((x) => <option key={x} value={x}>{x}</option>)}
+            {[...new Set([...d.exercices, d.exercice].filter(Boolean))].sort().reverse().map((x) => <option key={x} value={x}>{x}</option>)}
           </select>)}
       </div>
       <Alerte>{erreur}</Alerte>
