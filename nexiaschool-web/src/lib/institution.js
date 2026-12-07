@@ -1,7 +1,7 @@
 // Pilotage institutionnel : libellés, structure des fiches de synthèse et petites aides d'affichage.
 // Les indicateurs officiels du document (taux pondérés, anomalies, consolidation) sont calculés par le serveur
 // (fonction _inst_indicateurs) : ce fichier ne sert qu'à l'affichage et à la saisie.
-import { t } from "../i18n.jsx"
+import { langueCourante, t } from "../i18n.jsx"
 
 export const PERIODES = { t1: "1er trimestre", t2: "2e trimestre", t3: "3e trimestre", annuel: "Bilan annuel" }
 export const periode = (p) => t(PERIODES[p] || p)
@@ -20,8 +20,34 @@ export const COULEURS_STATUT = {
 export const STATUTS_DEMANDE = { brouillon: "Brouillon", soumise: "Soumise", en_verification: "En vérification", approuvee: "Approuvée", rejetee: "Rejetée", suspendue: "Suspendue" }
 export const statutDemande = (s) => t(STATUTS_DEMANDE[s] || s)
 
-export const STATUTS_COURRIER = { brouillon: "Brouillon", envoye: "Envoyé", distribue: "Distribué", lu: "Lu", repondu: "Réponse reçue", archive: "Archivé" }
+export const STATUTS_COURRIER = { brouillon: "Non envoyé", envoye: "Envoyé", distribue: "Distribué", lu: "Lu", repondu: "Réponse reçue", archive: "Archivé" }
 export const statutCourrier = (s) => t(STATUTS_COURRIER[s] || s)
+
+/** Types de courriers (codes de la table inst_courrier_types) : libellé affiché et aide pour choisir. */
+export const TYPES_COURRIER = { rappel: "Rappel", correction: "Demande de correction", information: "Demande d'informations", convocation: "Convocation", note: "Note administrative", note_circulaire: "Note circulaire", rapport: "Demande de rapport", libre: "Courrier libre" }
+export const AIDES_COURRIER = {
+  rappel: "Rappelle une échéance ou une obligation déjà connue.",
+  correction: "Demande de corriger un document déjà transmis.",
+  information: "Demande des renseignements précis, avec une date limite si besoin.",
+  convocation: "Convoque à une réunion ou à une séance : précisez la date, l'heure et le lieu.",
+  note: "Message administratif ponctuel adressé aux destinataires que vous choisissez.",
+  note_circulaire: "Instruction ou information générale destinée à l'ensemble de vos destinataires ; la date limite est facultative.",
+  rapport: "Demande un rapport écrit, avec une date limite.",
+  libre: "Tout autre courrier.",
+}
+/** « 1 lu sur 3 · 0 réponse » : suivi d'un courrier envoyé. */
+export function suiviLecture(destinataires = []) {
+  const lus = destinataires.filter((d) => d.lu_le).length, rep = destinataires.filter((d) => d.statut === "repondu").length
+  return `${accord(lus, "{v0} lu sur {v1}", "{v0} lus sur {v1}", { v1: destinataires.length })} · ${accord(rep, "{v0} réponse", "{v0} réponses")}`
+}
+
+export const typeCourrier = (code, libelle) => t(TYPES_COURRIER[code] || libelle || code || "")
+
+/** Accord en nombre : « 0 réponse », « 1 réponse », « 2 réponses » ; en anglais « 0 replies », « 1 reply ». */
+export function accord(n, singulier, pluriel, autres = {}) {
+  const un = langueCourante() === "en" ? n === 1 : Math.abs(n) < 2
+  return t(un ? singulier : pluriel, { ...autres, v0: n })
+}
 
 export const PERMISSIONS = { examen: "Examen des fiches et relances", courriers: "Courriers", synthese: "Synthèse" }
 export const CATEGORIES_IA = { statuts: "Statuts de transmission", indicateurs: "Indicateurs consolidés", detail_lignes: "Détail des lignes des fiches", noms_enseignants: "Noms des enseignants", courriers: "Suivi des courriers" }

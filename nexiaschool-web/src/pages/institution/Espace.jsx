@@ -7,7 +7,7 @@ import { Alerte, Chargement, FicheCode, useDonnees } from "../../composants/Comm
 import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { URL_MCP } from "../../lib/retour.js"
-import { CATEGORIES_IA, PERMISSIONS, normaliserBrouillon, periode, statutCourrier } from "../../lib/institution.js"
+import { AIDES_COURRIER, CATEGORIES_IA, PERMISSIONS, accord, normaliserBrouillon, periode, statutCourrier, suiviLecture, typeCourrier } from "../../lib/institution.js"
 import { courrierPdf, fichePdf, synthesePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
 import { rpc, supabase } from "../../supabase.js"
@@ -404,7 +404,7 @@ function Courriers({ membre, delegation }) {
   const [onglet, setOnglet] = useState("envoyes")
   const [envoyes, e1, rechargerEnvoyes] = useDonnees(() => rpc("inst_courriers_envoyes"), [])
   const [recus, e2, rechargerRecus] = useDonnees(() => (delegation.niveau === "departement" ? rpc("inst_courriers_recus") : Promise.resolve([])), [])
-  const [ouvert, setOuvert] = useState(null)
+  const [ouvert, setOuvert] = useState(null), [info, setInfo] = useState("")
   if (e1 || e2) return <Alerte>{e1 || e2}</Alerte>
   return (
     <>
@@ -414,21 +414,22 @@ function Courriers({ membre, delegation }) {
         {peut(membre, "courriers") && <li className="nav-item"><button className={`nav-link ${onglet === "nouveau" ? "active" : ""}`} onClick={() => setOnglet("nouveau")}>{t("Nouveau courrier")}</button></li>}
         {delegation.niveau === "departement" && <li className="nav-item"><button className={`nav-link ${onglet === "recus" ? "active" : ""}`} onClick={() => setOnglet("recus")}>{t("Courriers reçus")}</button></li>}
       </ul>
-      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} onEnvoye={() => { rechargerEnvoyes(); setOnglet("envoyes") }} />}
+      <Alerte type="success" onFermer={() => setInfo("")}>{info}</Alerte>
+      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
       {onglet === "envoyes" && (!envoyes ? <Chargement /> : <>
         {!envoyes.length && <p className="text-muted">{t("Aucun courrier.")}</p>}
         {envoyes.map((c) => <div className="card mb-2" key={c.id}><div className="card-body py-2">
           <div className="d-flex justify-content-between flex-wrap gap-2"><button className="btn btn-link p-0 text-start" onClick={() => setOuvert(ouvert === c.id ? null : c.id)}>
-            {c.reference || t("Brouillon")} — {c.objet}</button>
-            <span className="small text-muted">{statutCourrier(c.statut)} · {c.envoye_le ? dateHeure(c.envoye_le) : dateHeure(c.cree_le)}
-              {c.statut !== "brouillon" && ` · ${t("{v0} lu(s) / {v1}", { v0: c.destinataires.filter((d) => d.lu_le).length, v1: c.destinataires.length })} · ${t("{v0} réponse(s)", { v0: c.destinataires.filter((d) => d.statut === "repondu").length })}`}</span></div>
+            {c.reference || t("Non envoyé")} — {c.objet}</button>
+            <span className="small text-muted">{typeCourrier(c.type, c.type_libelle)} · {statutCourrier(c.statut)} · {c.envoye_le ? dateHeure(c.envoye_le) : dateHeure(c.cree_le)}
+              {c.statut !== "brouillon" && ` · ${suiviLecture(c.destinataires)}`}</span></div>
           {ouvert === c.id && <div className="mt-2 small">
             <div style={{ whiteSpace: "pre-wrap" }} className="mb-2">{c.corps}</div>
             {c.pieces.map((p) => <Piece key={p} chemin={p} />)}
             <table className="table table-sm mt-2"><tbody>{c.destinataires.map((d) => <tr key={d.id}><td>{d.nom}</td><td>{statutCourrier(d.statut)}</td><td>{d.lu_le ? dateHeure(d.lu_le) : "—"}</td>
               <td>{d.reponses.map((r, i) => <div key={i}><span className="text-muted">{dateHeure(r.le)} · {r.auteur} :</span> {r.texte} {r.pieces.map((p) => <Piece key={p} chemin={p} />)}</div>)}</td></tr>)}</tbody></table>
             <div className="d-flex gap-2"><button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf(c, c.destinataires.map((d) => d.nom))}>{t("PDF")}</button>
-              {c.statut === "brouillon" && peut(membre, "courriers") && <RedactionCourrier delegation={delegation} brouillon={c} onEnvoye={rechargerEnvoyes} compact />}
+              {c.statut === "brouillon" && peut(membre, "courriers") && <RedactionCourrier delegation={delegation} brouillon={c} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes() }} compact />}
               {c.statut === "envoye" && <button className="btn btn-sm btn-outline-secondary" onClick={async () => { await rpc("inst_courrier_archiver", { p_courrier: c.id }); rechargerEnvoyes() }}>{t("Archiver")}</button>}</div>
           </div>}
         </div></div>)}
@@ -446,36 +447,42 @@ function Courriers({ membre, delegation }) {
 function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false }) {
   const [types] = useDonnees(() => rpc("inst_courrier_types_lire"), [])
   const [perimetre] = useDonnees(() => rpc("inst_perimetre"), [])
+  const [couverture] = useDonnees(() => rpc("inst_courrier_couverture"), [])
   const [f, setF] = useState({ id: brouillon?.id || null, type: brouillon?.type || "rappel", objet: brouillon?.objet || "", corps: brouillon?.corps || "", date_limite: brouillon?.date_limite || "", pieces: brouillon?.pieces || [] })
   const [dest, setDest] = useState([]), [tous, setTous] = useState(false), [fichier, setFichier] = useState(null), [err, setErr] = useState(""), [envoi, setEnvoi] = useState(false)
   const possibles = (perimetre || []).filter((x) => (delegation.niveau === "departement" ? x.rattachement === "verifie" : x.actif))
   async function sauver() {
     const piece = await deposerPiece(`courriers/${delegation.id}`, fichier)
     const p = { ...f, pieces: piece ? [...f.pieces, piece] : f.pieces }
-    const id = await rpc("inst_courrier_enregistrer", { p }); setF({ ...p, id }); setFichier(null); return id
+    const id = await rpc("inst_courrier_enregistrer", { p: { ...p, date_limite: p.date_limite || null } }); setF({ ...p, id }); setFichier(null); return id
   }
   async function action(envoyer) {
     setErr(""); setEnvoi(true)
+    let enregistre = false
     try {
       const id = await sauver()
-      if (envoyer) {
-        if (!confirm(t("Un courrier envoyé ne peut plus être modifié. Envoyer maintenant ?"))) return
-        await rpc("inst_courrier_envoyer", { p_courrier: id, p_destinataires: tous ? null : dest, p_tous: tous })
-      }
-      onEnvoye?.()
-    } catch (x) { setErr(x.message) } finally { setEnvoi(false) }
+      enregistre = true
+      if (!envoyer) { onEnvoye?.(t("Courrier enregistré sans être envoyé : personne n'a été prévenu. Vous le retrouverez dans « Courriers envoyés » pour l'envoyer plus tard.")); return }
+      if (!confirm(t("Un courrier envoyé ne peut plus être modifié. Envoyer maintenant ?"))) return
+      const r = await rpc("inst_courrier_envoyer", { p_courrier: id, p_destinataires: tous ? null : dest, p_tous: tous })
+      onEnvoye?.(accord(r?.destinataires ?? 0, "Courrier envoyé (réf. {v1}) : {v0} destinataire prévenu dans son espace NexIA School.", "Courrier envoyé (réf. {v1}) : {v0} destinataires prévenus dans leur espace NexIA School.", { v1: r?.reference || "" }))
+    } catch (x) {
+      setErr(enregistre && envoyer ? t("Le courrier est enregistré, mais il n'a pas été envoyé : {v0}", { v0: x.message }) : x.message)
+    } finally { setEnvoi(false) }
   }
+  const regional = delegation.niveau !== "departement"
   return (
     <div className={compact ? "w-100 mt-2" : "card"}><div className={compact ? "" : "card-body"}>
       <Alerte>{err}</Alerte>
       <div className="row g-2">
         <div className="col-md-4"><label className="form-label small" htmlFor="c-type">{t("Type")}</label>
-          <select className="form-select form-select-sm" id="c-type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{(types || []).map((x) => <option key={x.code} value={x.code}>{x.libelle}</option>)}</select></div>
+          <select className="form-select form-select-sm" id="c-type" aria-describedby="c-type-aide" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{(types || []).map((x) => <option key={x.code} value={x.code}>{typeCourrier(x.code, x.libelle)}</option>)}</select>
+          {AIDES_COURRIER[f.type] && <div className="form-text" id="c-type-aide">{t(AIDES_COURRIER[f.type])}</div>}</div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-objet">{t("Objet")}</label>
           <input className="form-control form-control-sm" id="c-objet" maxLength={200} value={f.objet} onChange={(e) => setF({ ...f, objet: e.target.value })} /></div>
         <div className="col-12"><label className="form-label small" htmlFor="c-corps">{t("Corps du courrier")}</label>
           <textarea className="form-control" id="c-corps" rows={8} maxLength={10000} value={f.corps} onChange={(e) => setF({ ...f, corps: e.target.value })} /></div>
-        <div className="col-md-4"><label className="form-label small" htmlFor="c-limite">{t("Date limite de réponse")}</label>
+        <div className="col-md-4"><label className="form-label small" htmlFor="c-limite">{t("Date limite de réponse (facultative)")}</label>
           <input className="form-control form-control-sm" id="c-limite" type="date" value={f.date_limite || ""} onChange={(e) => setF({ ...f, date_limite: e.target.value })} /></div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-piece">{t("Pièce jointe (PDF ou image, 5 Mo)")}</label>
           <input className="form-control form-control-sm" id="c-piece" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFichier(e.target.files?.[0] || null)} />
@@ -483,14 +490,17 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
       </div>
       <div className="mt-3"><span className="form-label small d-block">{t("Destinataires")}</span>
         <div className="form-check"><input className="form-check-input" type="checkbox" id="c-tous" checked={tous} onChange={(e) => setTous(e.target.checked)} />
-          <label className="form-check-label small" htmlFor="c-tous">{delegation.niveau === "departement" ? t("Tous les établissements de mon département") : t("Toutes les délégations départementales de ma région")}</label></div>
+          <label className="form-check-label small" htmlFor="c-tous">{!regional ? (couverture ? accord(couverture.destinataires, "Tous les établissements de mon département ({v0} confirmé)", "Tous les établissements de mon département ({v0} confirmés)") : t("Tous les établissements de mon département"))
+            : couverture ? t("Toutes les délégations de ma région ({v0} inscrites sur {v1} départements)", { v0: couverture.destinataires, v1: couverture.departements }) : t("Toutes les délégations départementales de ma région")}</label></div>
+        {regional && couverture?.sans_delegation?.length > 0 && <div className="form-text">{t("Ces départements n'ont pas encore de délégation inscrite et ne recevront pas ce courrier : {v0}.", { v0: couverture.sans_delegation.join(", ") })}</div>}
+        {!regional && couverture?.a_confirmer > 0 && <div className="form-text">{accord(couverture.a_confirmer, "{v0} établissement attend votre confirmation dans « Établissements de mon département » : il ne recevra pas ce courrier avant.", "{v0} établissements attendent votre confirmation dans « Établissements de mon département » : ils ne recevront pas ce courrier avant.")}</div>}
         {!tous && <div className="border rounded p-2" style={{ maxHeight: 200, overflow: "auto" }}>{possibles.map((x) => (
           <div className="form-check" key={x.id}><input className="form-check-input" type="checkbox" id={`d-${x.id}`} checked={dest.includes(x.id)} onChange={(e) => setDest(e.target.checked ? [...dest, x.id] : dest.filter((i) => i !== x.id))} />
             <label className="form-check-label small" htmlFor={`d-${x.id}`}>{x.nom}{x.departement ? ` (${x.departement})` : ""}</label></div>))}
           {!possibles.length && <span className="small text-muted">{t("Aucun destinataire possible pour le moment.")}</span>}</div>}
       </div>
-      <div className="d-flex gap-2 mt-3"><button className="btn btn-sm btn-outline-primary" disabled={envoi} onClick={() => action(false)}>{t("Enregistrer le brouillon")}</button>
-        <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: (types || []).find((x) => x.code === f.type)?.libelle, expediteur: { nom: delegation.nom } })}>{t("Aperçu PDF")}</button>
+      <div className="d-flex gap-2 mt-3"><button className="btn btn-sm btn-outline-primary" disabled={envoi} onClick={() => action(false)}>{t("Enregistrer sans envoyer")}</button>
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: typeCourrier(f.type, (types || []).find((x) => x.code === f.type)?.libelle), expediteur: { nom: delegation.nom } })}>{t("Aperçu PDF")}</button>
         <button className="btn btn-sm btn-primary" disabled={envoi || !f.objet.trim() || (!tous && !dest.length)} onClick={() => action(true)}>{t("Envoyer")}</button></div>
     </div></div>
   )

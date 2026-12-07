@@ -478,6 +478,32 @@ exception when insufficient_privilege then raise notice 'ok : G7 la délégation
 select public.inst_courrier_envoyer(:'cour2', array[:'del_mfoundi'::uuid]) ->> 'reference' as ref2 \gset
 select pg_temp.etre(:'D1N') \g /dev/null
 select pg_temp.verifier(public.inst_courriers_recus() -> 0 ->> 'reference' = :'ref2' and :'ref2' like 'DRES/%', 'G8 : courrier régional reçu par la délégation départementale');
+-- G9-G12 : note circulaire, couverture réelle des destinataires
+reset role;
+select pg_temp.verifier((select libelle from public.inst_courrier_types where code = 'note') = 'Note administrative'
+  and (select libelle from public.inst_courrier_types where code = 'note_circulaire') = 'Note circulaire'
+  and (select count(*) from public.inst_courrier_types where actif) = 8, 'G9 : « Note circulaire » ajoutée, « Note administrative » conservée');
+set role authenticated;
+select pg_temp.etre(:'C1') \g /dev/null
+select public.inst_courrier_couverture() as couv \gset
+select pg_temp.verifier((:'couv')::jsonb ->> 'niveau' = 'departement' and ((:'couv')::jsonb ->> 'destinataires')::int = 2, 'G10 : couverture DDES = établissements vérifiés');
+select public.inst_courrier_enregistrer('{"type": "note_circulaire", "objet": "Organisation de la rentrée", "corps": "Instructions générales."}') as cour3 \gset
+select public.inst_courrier_envoyer(:'cour3', null, true) as env3 \gset
+reset role;
+select pg_temp.verifier((select type from public.inst_courriers where id = :'cour3') = 'note_circulaire' and (select date_limite from public.inst_courriers where id = :'cour3') is null
+  and (:'env3')::jsonb ->> 'reference' like 'DDES/____/0002' and ((:'env3')::jsonb ->> 'destinataires')::int = 2
+  and (select type from public.inst_courriers where id = :'cour1') = 'rappel', 'G11 : note circulaire sans date limite envoyée, numérotée ; les anciens courriers gardent leur type');
+set role authenticated;
+select pg_temp.etre(:'R1') \g /dev/null
+select public.inst_courrier_couverture() as couv \gset
+reset role;
+select pg_temp.verifier((:'couv')::jsonb ->> 'niveau' = 'region' and ((:'couv')::jsonb ->> 'departements')::int >= ((:'couv')::jsonb ->> 'destinataires')::int
+  and jsonb_array_length((:'couv')::jsonb -> 'sans_delegation') = ((:'couv')::jsonb ->> 'departements')::int - ((:'couv')::jsonb ->> 'destinataires')::int
+  and ((:'couv')::jsonb ->> 'destinataires')::int = (select count(*) from public.inst_delegations d join public.inst_departements dp on dp.id = d.departement_id
+        where d.niveau = 'departement' and d.actif and dp.region_id = (select region_id from public.inst_delegations where id = (select delegation_id from public.inst_membres where user_id = :'R1'))),
+  'G12 : couverture DRES = délégations inscrites sur le nombre de départements, départements sans délégation listés');
+set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null
 
 -- =========================================================================================================
 -- H. IA & API (MCP) : lecture seule, périmètre, minimisation

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
-import { CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne, typeCampagne } from "../../lib/institution.js"
+import { CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne, typeCampagne, typeCourrier } from "../../lib/institution.js"
 import { calculLigne } from "../../lib/fichesRegionales.js"
 import { grouper } from "../../lib/fichesStat.js"
 import { courrierPdf, fichePdf } from "../../lib/institutionPdf.js"
@@ -361,7 +361,7 @@ export function LectureCourrier({ c, dossier, recharger, peutRepondre = true }) 
       <div className="d-flex justify-content-between gap-2"><h2 className="h5">{c.objet}</h2>
         <div className="d-flex gap-2"><button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf(c)}>{t("PDF")}</button>
           <button className="btn btn-sm btn-outline-secondary" onClick={async () => { await rpc("inst_courrier_archiver", { p_courrier: c.id }); recharger() }}>{t("Archiver")}</button></div></div>
-      <p className="small text-muted">{c.reference} · {c.type_libelle} · {c.expediteur?.nom} · {c.auteur}{c.fonction ? `, ${c.fonction}` : ""} · {dateHeure(c.envoye_le)}</p>
+      <p className="small text-muted">{c.reference} · {typeCourrier(c.type, c.type_libelle)} · {c.expediteur?.nom} · {c.auteur}{c.fonction ? `, ${c.fonction}` : ""} · {dateHeure(c.envoye_le)}</p>
       <div style={{ whiteSpace: "pre-wrap" }} className="mb-2">{c.corps}</div>
       {c.pieces.length > 0 && <p className="small">{t("Pièces jointes : ")}{c.pieces.map((p) => <Piece key={p} chemin={p} />)}</p>}
       {c.reponses.map((r, i) => <div key={i} className="border rounded p-2 small mb-2"><div className="text-muted">{dateHeure(r.le)} · {r.auteur}</div>

@@ -580,7 +580,7 @@ export const OUTILS_INSTITUTION = [
   { name: "envoyer_courrier", title: "Envoyer un courrier",
     description: "Rédige et envoie un courrier officiel de la délégation (référence attribuée, destinataires notifiés). Destinataires désignés par leur nom (voir destinataires) ou tous=true. Sans pièce jointe. Faites d'abord un aperçu (confirmer=false), montrez-le, puis confirmer=true après accord explicite.",
     inputSchema: { type: "object", properties: {
-      type: { type: "string", description: "Type de courrier : rappel, correction, information, convocation, note, rapport, libre (par défaut)" },
+      type: { type: "string", description: "Type de courrier : rappel, correction, information, convocation, note (note administrative, à des destinataires choisis), note_circulaire (note circulaire, instruction générale à tous), rapport, libre (par défaut)" },
       objet: { type: "string" }, texte: { type: "string", description: "Corps du courrier" },
       destinataires: { type: "array", items: { type: "string" }, description: "Noms des établissements ou des délégations départementales" },
       tous: { type: "boolean", description: "Tous les destinataires de la circonscription" },

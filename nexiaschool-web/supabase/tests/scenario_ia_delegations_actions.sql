@@ -28,6 +28,14 @@ select pg_temp.verifier((select x ->> 'apercu' = 'true' and jsonb_array_length(x
    from (select public.api_institution_actions(:'cle_grok', 'envoyer_courrier',
            '{"type": "rappel", "objet": "Réunion de rentrée", "texte": "Réunion le 10.", "destinataires": ["college resultats", "Lycée Résultats Deux"]}') x) s),
   'IA délégation : aperçu du courrier (destinataires retrouvés par leur nom), rien n''est enregistré');
+-- « Envoie une note circulaire à tous les établissements » : le type est reconnu par son libellé comme par son code
+select pg_temp.verifier((select x ->> 'apercu' = 'true' and x #>> '{donnees,type}' = 'Note circulaire' and jsonb_array_length(x #> '{donnees,destinataires}') = 2
+   from (select public.api_institution_actions(:'cle_grok', 'envoyer_courrier', '{"type": "note circulaire", "objet": "Rentrée", "texte": "Instructions.", "tous": true}') x) s)
+  and (select x #>> '{donnees,type}' = 'Note circulaire'
+   from (select public.api_institution_actions(:'cle_grok', 'envoyer_courrier', '{"type": "note_circulaire", "objet": "Rentrée", "texte": "Instructions.", "tous": true}') x) s)
+  and (select x #>> '{donnees,type}' = 'Note administrative'
+   from (select public.api_institution_actions(:'cle_grok', 'envoyer_courrier', '{"type": "note", "objet": "Rentrée", "texte": "Instructions.", "tous": true}') x) s),
+  'IA délégation : « Note circulaire » reconnue (libellé ou code), distincte de « Note administrative »');
 do $$ begin perform public.api_institution_actions(current_setting('app.cle_grok'), 'envoyer_courrier', '{"objet": "A", "texte": "B", "destinataires": ["Résultats Déclaré"]}');
   raise exception 'établissement non vérifié accepté';
 exception when sqlstate 'P0001' then raise notice 'ok : IA délégation : établissement au rattachement non vérifié introuvable'; end $$;

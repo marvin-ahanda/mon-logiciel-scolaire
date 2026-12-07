@@ -40,6 +40,7 @@ describe("libellés traduits à l'affichage", () => {
     ["pages/Finance.jsx", /const CYCLES = (\{[^\n]*\})/], ["pages/Parametres.jsx", /export const CYCLES = (\[[^\n]*\])/],
     ["pages/Statistiques.jsx", /const ENTETES_RESUME = (\[[^\n]*\])/], ["lib/statistiques.js", /export const SEXES = (\[[^\n]*\])/],
     ["lib/calculs.js", /(\[0, 3, [\s\S]*?\[18, 20, "[^"]+"\])/], ["pages/Developpeurs.jsx", /const OUTILS = (\[[\s\S]*?\n\])/],
+    ["lib/institution.js", /export const TYPES_COURRIER = (\{[^\n]*\})/], ["lib/institution.js", /export const AIDES_COURRIER = (\{[\s\S]*?\n\})/],
   ]
   it.each(CONSTANTES)("%s", (f, re) => {
     const m = lire(f).match(re)
