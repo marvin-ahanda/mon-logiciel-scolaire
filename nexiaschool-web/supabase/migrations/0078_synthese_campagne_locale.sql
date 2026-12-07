@@ -4,6 +4,7 @@
 --    0065). Les synthèses déjà publiées gardent leur campagne : leurs versions publiées ne bougent pas.
 -- 2. Si la campagne reste fermée (synthèse ou fiche d'établissement), le message dit quelle période, qui a fixé la campagne, son échéance, que les textes sont
 --    conservés et à qui s'adresser.
+-- 3. Publication en retard : la notification du destinataire donne la date de l'échéance retenue.
 -- Le reste (droits, consolidation, transmission) est inchangé : la fonction précédente est appelée telle quelle.
 --
 -- Retour arrière :
@@ -11,6 +12,7 @@
 --   alter function public._inst_fiche_publier_lot5(uuid, boolean) rename to inst_fiche_publier;
 --   grant execute on function public.inst_fiche_publier(uuid, boolean) to authenticated;
 --   drop function public._inst_campagne_fermee_message(public.inst_campagnes, text);
+--   drop function public._inst_publication_datee(uuid, jsonb);
 -- (les rattachements déjà faits restent valables : ils pointent vers une campagne locale de la même période.)
 
 do $$
@@ -37,6 +39,20 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function public._inst_campagne_fermee_message(public.inst_campagnes, text) from public, anon, authenticated;
 
+/** Publication en retard : la notification envoyée au destinataire précise l'échéance retenue (« … du 04/12/2026. »). */
+create or replace function public._inst_publication_datee(p_fiche uuid, r jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if coalesce((r ->> 'en_retard')::boolean, false) then
+    update public.inst_notifications n
+       set corps = format('Transmise après l''échéance du %s.', to_char(public._inst_echeance(c), 'DD/MM/YYYY'))
+      from public.inst_fiches f join public.inst_campagnes c on c.id = f.campagne_id
+     where f.id = p_fiche and n.objet_id = p_fiche and n.type = 'publication' and n.cree_le = now() and n.corps = 'Transmise après l''échéance.';
+  end if;
+  return r;
+end $$;
+revoke execute on function public._inst_publication_datee(uuid, jsonb) from public, anon, authenticated;
+
 create or replace function public.inst_fiche_publier(p_fiche uuid, p_confirmer boolean default false) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare f public.inst_fiches; c public.inst_campagnes; dl public.inst_delegations; v_loc public.inst_campagnes; e public.etablissements;
@@ -46,7 +62,7 @@ begin
   -- seules les fiches de l'auteur, encore modifiables, sur une campagne fermée sont concernées ; tout le reste suit la fonction précédente
   if f.id is null or c.id is null or c.ouvert or c.type = 'regionale' or f.statut not in ('brouillon', 'prete', 'correction_demandee', 'corrigee')
      or public._inst_acces_fiche(p_fiche) <> 'proprietaire' then
-    return public._inst_fiche_publier_lot5(p_fiche, p_confirmer);
+    return public._inst_publication_datee(p_fiche, public._inst_fiche_publier_lot5(p_fiche, p_confirmer));
   end if;
 
   if f.niveau = 'etablissement' then
@@ -61,7 +77,7 @@ begin
         raise exception '%', public._inst_campagne_fermee_message(v_loc, 'etablissement') using errcode = 'P0001', hint = 'campagne_fermee';
       end if;
     end if;
-    return public._inst_fiche_publier_lot5(p_fiche, p_confirmer);
+    return public._inst_publication_datee(p_fiche, public._inst_fiche_publier_lot5(p_fiche, p_confirmer));
   end if;
 
   -- synthèse jamais publiée : rattachement à la campagne locale ouverte de la même période
@@ -74,7 +90,7 @@ begin
         using errcode = 'P0001', hint = 'campagne_fermee';
     end if;
     update public.inst_fiches set campagne_id = v_loc.id where id = f.id;
-    return public._inst_fiche_publier_lot5(p_fiche, p_confirmer);
+    return public._inst_publication_datee(p_fiche, public._inst_fiche_publier_lot5(p_fiche, p_confirmer));
   end if;
   raise exception '%', public._inst_campagne_fermee_message(c, f.niveau) using errcode = 'P0001', hint = 'campagne_fermee';
 end $$;

@@ -58,3 +58,19 @@ reset role;
 select pg_temp.verifier((select campagne_id from public.inst_fiches where id = :'sy_b') = :'cn_b'::uuid, 'synthèse déjà publiée : campagne inchangée');
 set role authenticated;
 select pg_temp.etre(:'D1N') \g /dev/null
+
+-- 4. Publication après l'échéance : la notification du destinataire donne la date retenue
+reset role;
+insert into public.inst_campagnes (niveau, exercice_libelle, periode, ouverture, echeance, ouvert, region_id)
+  values ('departement', '2031-2032', 'annuel', public._aujourdhui() - 20, public._aujourdhui() - 2, true, :'reg_mf') returning id as cl_r \gset
+insert into public.inst_fiches (niveau, campagne_id, delegation_id, departement_id, region_id, exercice_libelle, periode)
+  values ('departement', :'cl_r', :'dl_mf', :'dep_mf', :'reg_mf', '2031-2032', 'annuel') returning id as sy_r \gset
+set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null
+select (public.inst_fiche_publier(:'sy_r', true) ->> 'en_retard') as r_retard \gset
+reset role;
+select pg_temp.verifier(:'r_retard' = 'true' and exists (select 1 from public.inst_notifications where objet_id = :'sy_r' and type = 'publication'
+    and corps = 'Transmise après l''échéance du ' || to_char(public._aujourdhui() - 2, 'DD/MM/YYYY') || '.'),
+  'publication en retard : notification datée de l''échéance retenue');
+set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null

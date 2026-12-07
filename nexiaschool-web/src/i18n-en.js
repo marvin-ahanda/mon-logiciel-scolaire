@@ -6161,4 +6161,5 @@ Object.assign(EN, {
   "Part des fiches attendues déjà envoyées.": "Share of expected reports already sent.",
   "Établissements qui disent appartenir à votre département. Confirmez-les pour recevoir leurs fiches.": "Schools that say they belong to your division. Confirm them to receive their reports.",
   "Actualisation…": "Refreshing…",
+  "{v0} fois": "{v0} times",
 })

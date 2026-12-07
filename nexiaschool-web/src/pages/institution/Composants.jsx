@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { dateHeure, date } from "../../lib/format.js"
-import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, INDICATEURS_ER, MENTION_FORMULES, periode, statutFiche, tauxLigne } from "../../lib/institution.js"
+import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, INDICATEURS_ER, MENTION_FORMULES, periode, regrouperNotifications, statutFiche, tauxLigne } from "../../lib/institution.js"
 import { calculLigne, totaliserER } from "../../lib/fichesRegionales.js"
 import { rpc, supabase, verifier } from "../../supabase.js"
 import { campagneDeLaPeriode, periodeParDefaut } from "../../lib/periodeDelegation.js"
@@ -181,10 +181,10 @@ export function Notifications({ onLu }) {
         {aLire && <button className="btn btn-sm btn-outline-secondary" onClick={toutLire}>{t("Tout marquer comme lu")}</button>}
       </div>
       {!liste.length && <div className="alert alert-light border small" role="status">{t("Aucune notification pour le moment. Vous serez prévenu ici à chaque nouveau document, courrier ou échéance : rien à faire.")}</div>}
-      <ul className="list-group">{liste.map((n) => (
+      <ul className="list-group">{regrouperNotifications(liste).map((n) => (
         <li key={n.id} className={`list-group-item ${n.lu ? "" : "list-group-item-light fw-semibold"}`}>
           <div className="d-flex justify-content-between gap-2"><span>{n.lien ? <Link to={n.lien}>{n.titre}</Link> : n.titre}</span>
-            <span className="small text-muted text-nowrap">{dateHeure(n.cree_le)}</span></div>
+            <span className="small text-muted text-nowrap">{dateHeure(n.cree_le)}{n.fois > 1 && <> · {t("{v0} fois", { v0: n.fois })}</>}</span></div>
           {n.corps && <div className="small text-muted fw-normal">{n.corps}</div>}
         </li>))}</ul>
       <p className="small text-muted mt-3">{t("Les notifications sont affichées dans l'application ; aucun e-mail n'est envoyé par ce module.")}</p>

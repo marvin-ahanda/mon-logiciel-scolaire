@@ -202,3 +202,19 @@ export function aFaireDepartement(d, syntheses, p) {
     taches.push({ cle: "synthese", n: 1, lien: s.fiche ? `/institution/synthese/${s.fiche.id}` : "/institution/synthese" })
   return taches
 }
+
+/**
+ * Notifications identiques (même type, même objet, même titre et même texte) regroupées en une seule ligne : la plus
+ * récente, avec le nombre de fois. Rien n'est supprimé ; l'ordre de la liste est gardé.
+ */
+export function regrouperNotifications(liste = []) {
+  const groupes = new Map(), sortie = []
+  for (const n of liste) {
+    const cle = [n.type, n.objet_id || "", n.titre, n.corps || ""].join("\u0001")
+    const g = groupes.get(cle)
+    if (g) { g.fois += 1; if (!n.lu) g.lu = false; if (String(n.cree_le) > String(g.cree_le)) g.cree_le = n.cree_le; continue }
+    const nouveau = { ...n, fois: 1 }
+    groupes.set(cle, nouveau); sortie.push(nouveau)
+  }
+  return sortie
+}

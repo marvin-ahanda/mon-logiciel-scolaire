@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { aFaireDepartement, campagneBloquante } from "./institution.js"
+import { aFaireDepartement, campagneBloquante, regrouperNotifications } from "./institution.js"
 
 const etab = (statut, autres = {}) => ({ rattachement: "verifie", statut, en_retard: false, ...autres })
 const p = { exercice: "2026-2027", periode: "t1" }
@@ -47,5 +47,17 @@ describe("publication bloquée d'avance", () => {
   it("autre période ou autre type : ne remplace pas", () => {
     expect(campagneBloquante(synthese(0), [{ ...locale, periode: "t2" }])).toBe(fermee)
     expect(campagneBloquante(synthese(0), [{ ...locale, type: "regionale" }])).toBe(fermee)
+  })
+})
+
+describe("notifications en double", () => {
+  const n = (id, autres = {}) => ({ id, type: "examen", objet_id: "f1", titre: "Fiche examinée", corps: "", cree_le: `2026-12-0${id}T10:00:00Z`, lu: true, ...autres })
+  it("regroupe les notifications identiques et garde la plus récente", () => {
+    const r = regrouperNotifications([n(3), n(1, { lu: false }), n(2, { objet_id: "f2" })])
+    expect(r.map((x) => [x.id, x.fois, x.lu])).toEqual([[3, 2, false], [2, 1, true]])
+    expect(r[0].cree_le).toBe("2026-12-03T10:00:00Z")
+  })
+  it("ne regroupe pas des textes différents", () => {
+    expect(regrouperNotifications([n(1), n(2, { corps: "Transmise après l'échéance du 04/12/2026." })])).toHaveLength(2)
   })
 })
