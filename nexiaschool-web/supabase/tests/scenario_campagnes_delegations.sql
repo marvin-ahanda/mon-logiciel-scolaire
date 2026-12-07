@@ -91,36 +91,37 @@ select pg_temp.etre(:'D1N') \g /dev/null
 do $$ begin perform public.inst_campagne_enregistrer(jsonb_build_object('exercice', '2027-2028', 'periode', 't1', 'ouverture', '2027-10-01', 'echeance', '2027-10-20'));
   raise exception 'ÉCHEC : doublon';
 exception when sqlstate 'P0001' then if sqlerrm not like 'Une campagne existe déjà%' then raise; end if; raise notice 'ok : campagne en double expliquée'; end $$;
-select public.inst_campagne_enregistrer(jsonb_build_object('niveau', 'departement', 'exercice', '2027-2028', 'periode', 't2', 'ouverture', '2027-10-01', 'echeance', '2027-10-20')) as cm2 \gset
-reset role;
-select pg_temp.verifier((select niveau from public.inst_campagnes where id = :'cm2') = 'etablissement',
-  'une DDES ne fixe que les campagnes des fiches de ses établissements (le niveau demandé est ignoré)');
-set role authenticated;
+do $$ begin perform public.inst_campagne_enregistrer(jsonb_build_object('niveau', 'departement', 'exercice', '2027-2028', 'periode', 't2', 'ouverture', '2027-10-01', 'echeance', '2027-10-20'));
+  raise exception 'ÉCHEC : une DDES fixe une campagne de synthèses';
+exception when insufficient_privilege then raise notice 'ok : une DDES ne fixe que les campagnes des fiches de ses établissements'; end $$;
 
--- D. Priorité sur la campagne nationale ; campagne nationale déjà commencée = référence
-select pg_temp.etre(:'P') \g /dev/null
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'exercice', '2027-2028', 'periode', 't3',
-  'ouverture', public._aujourdhui() - 1, 'echeance', public._aujourdhui() + 30)::jsonb) as cn3 \gset
-select set_config('app.cn3', :'cn3', false) \g /dev/null
-select pg_temp.etre(:'E1') \g /dev/null
-select public.inst_fiche_preparer(:'cn3') \g /dev/null
+-- D. Anciennes campagnes nationales (créées par la Console avant 0074) : lecture seule, sans effet sur les délégations
+reset role;
+select (public._inst_campagne_ecrire(json_build_object('niveau', 'etablissement', 'exercice', '2027-2028', 'periode', 't3',
+  'ouverture', public._aujourdhui() - 40, 'echeance', public._aujourdhui() - 10, 'ouvert', false)::jsonb, null, null, null)).id as cn3 \gset
+insert into public.inst_fiches (niveau, campagne_id, etablissement_id, departement_id, region_id, exercice_libelle, periode, brouillon)
+values ('etablissement', :'cn3', :'etab1', pg_temp.dep('Mfoundi'), pg_temp.reg('Centre'), '2027-2028', 't3', '{}');
+select set_config('app.cn3_id', :'cn3', false) \g /dev/null
+set role authenticated;
 select pg_temp.etre(:'D1N') \g /dev/null
-do $$ begin perform public.inst_campagne_enregistrer('{"exercice": "2027-2028", "periode": "t3", "ouverture": "2027-10-01", "echeance": "2027-10-20"}');
-  raise exception 'ÉCHEC : campagne nationale commencée remplacée';
-exception when sqlstate 'P0001' then if sqlerrm not like 'Une campagne nationale est déjà en cours%' then raise; end if;
-  raise notice 'ok : une campagne nationale déjà commencée dans le département reste la référence'; end $$;
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2027-2028', 'periode', 't3',
+  'ouverture', public._aujourdhui() - 1, 'echeance', public._aujourdhui() + 30)::jsonb) as cm3 \gset
+select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.inst_campagnes_lire('etablissement')) x where x ->> 'id' = :'cm3')
+  and exists (select 1 from jsonb_array_elements(public.inst_campagnes_lire('etablissement')) x where x ->> 'id' = :'cn3' and (x ->> 'nationale')::boolean),
+  'DDES du Mfoundi : sa campagne est créée malgré une campagne nationale commencée, qui reste lisible pour l''historique');
 select pg_temp.etre(:'W1') \g /dev/null
 select public.inst_campagne_enregistrer(json_build_object('exercice', '2027-2028', 'periode', 't3',
   'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 10)::jsonb) as cw3 \gset
 select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.inst_campagnes_lire('etablissement')) x where x ->> 'id' = :'cw3')
   and not exists (select 1 from jsonb_array_elements(public.inst_campagnes_lire('etablissement')) x where x ->> 'id' = :'cn3'),
-  'DDES du Wouri : sa campagne remplace la campagne nationale de même période dans son département');
-select pg_temp.etre(:'D1N') \g /dev/null
-select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.inst_campagnes_lire('etablissement')) x where x ->> 'id' = :'cn3'),
-  'DDES du Mfoundi : la campagne nationale s''applique toujours à son département');
+  'DDES du Wouri : une campagne nationale sans fiche de son département ne s''applique pas');
+select pg_temp.etre(:'E2') \g /dev/null
+do $$ begin perform public.inst_fiche_preparer(current_setting('app.cn3_id')::uuid); raise exception 'ÉCHEC : fiche sur une campagne nationale';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if;
+  raise notice 'ok : aucune nouvelle fiche sur une ancienne campagne nationale'; end $$;
 -- changement de département : la fiche commencée suit la campagne du nouveau département à la publication
 select pg_temp.etre(:'E2') \g /dev/null
-select public.inst_fiche_preparer(:'cn3') as fiche_e2 \gset
+select public.inst_fiche_preparer(:'cm3') as fiche_e2 \gset
 select public.etablissement_localisation(:'wouri') \g /dev/null
 select pg_temp.etre(:'W1') \g /dev/null
 select public.inst_verifier_rattachement(:'etab2', true) \g /dev/null
@@ -183,9 +184,9 @@ select pg_temp.verifier(not exists (select 1 from jsonb_array_elements(public.in
 
 -- G. Console : messages clairs aussi
 select pg_temp.etre(:'P') \g /dev/null
-do $$ begin perform public.console_inst_campagne('{"niveau": "etablissement", "exercice": "2027 - 2028", "periode": "t2", "ouverture": "2027-10-01", "echeance": "2027-10-20"}');
-  raise exception 'ÉCHEC : console, année mal écrite';
-exception when sqlstate 'P0001' then if sqlerrm not like 'Année scolaire : écrivez%' then raise; end if; raise notice 'ok : console : année scolaire mal écrite expliquée'; end $$;
+do $$ begin perform public.console_inst_campagne(jsonb_build_object('id', current_setting('app.cm1')));
+  raise exception 'ÉCHEC : console, modification d''une campagne';
+exception when insufficient_privilege then raise notice 'ok : console : aucune campagne créée ni modifiée'; end $$;
 select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.console_inst_parametres(null) -> 'campagnes') x where x ->> 'id' = :'cm1' and x ->> 'auteur' is not null),
   'console : les campagnes des délégations sont visibles, avec leur auteur');
 reset role;

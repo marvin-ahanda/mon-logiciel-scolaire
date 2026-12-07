@@ -30,7 +30,7 @@ export function anneeCourante(aujourdhui = new Date()) {
   return `${a}-${a + 1}`
 }
 
-const vide = (annee) => ({ exercice: annee, periode: "t1", type: "pedagogique", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT })
+const vide = (annee, niveau) => ({ niveau, exercice: annee, periode: "t1", type: "pedagogique", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: ALERTES_DEFAUT })
 const versServeur = (f) => ({ ...f, exercice: (f.exercice || "").trim(), alertes_jours: f.alertes.split(",").map((x) => x.trim()).filter(Boolean) })
 
 /** Formulaire de campagne (création ou modification), commun à la Console et aux délégations. */
@@ -87,14 +87,18 @@ export function TableauCampagnes({ campagnes, onModifier, peutModifier = () => t
   )
 }
 
-/** « Campagnes et formules » de la délégation : la DDES fixe les campagnes de ses établissements, la DRES celles des synthèses départementales. */
+const NIVEAUX_CAMPAGNE = { etablissement: "Fiches des établissements", departement: "Synthèses départementales", region: "Ma synthèse régionale" }
+
+/** « Campagnes et formules » de la délégation : la DDES fixe les campagnes de ses établissements, la DRES celles des synthèses départementales
+ *  et celle de sa propre synthèse régionale. */
 export function CampagnesDelegation() {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_campagnes_gerer"), [])
   const [f, setF] = useState(null), [msg, setMsg] = useState({ type: "", texte: "" }), [occupe, setOccupe] = useState(false)
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
   const etab = d.niveau === "etablissement"
-  const form = f || vide(d.annees[0] || anneeCourante())
+  const niveaux = d.niveaux || [d.niveau]
+  const form = f || vide(d.annees[0] || anneeCourante(), d.niveau)
   async function enregistrer() {
     const e = controlerCampagne(form)
     if (e) { setMsg({ type: "danger", texte: e }); return }
@@ -102,28 +106,34 @@ export function CampagnesDelegation() {
     try {
       await rpc("inst_campagne_enregistrer", { p: versServeur(form) })
       setMsg({ type: "success", texte: form.id ? t("Calendrier mis à jour : les destinataires ont été prévenus si les dates ont changé.")
+                                             : form.niveau === "region" ? t("Campagne de votre synthèse régionale créée.")
                                              : t("Campagne créée : {v0} destinataire(s) prévenu(s).", { v0: d.destinataires }) })
       setF(null); recharger()
     } catch (x) { setMsg({ type: "danger", texte: x.message }) } finally { setOccupe(false) }
   }
-  const modifier = (c) => { setMsg({ type: "", texte: "" }); setF({ id: c.id, exercice: c.exercice, periode: c.periode, type: c.type, ouverture: c.ouverture, echeance: c.echeance,
+  const modifier = (c) => { setMsg({ type: "", texte: "" }); setF({ id: c.id, niveau: c.niveau, exercice: c.exercice, periode: c.periode, type: c.type, ouverture: c.ouverture, echeance: c.echeance,
     prolongation: c.prolongation || "", ouvert: c.ouvert, alertes: c.alertes_jours.join(", ") }); window.scrollTo({ top: 0, behavior: "smooth" }) }
   return (
     <>
       <h1 className="h4">{t("Campagnes et formules")}</h1>
       <p className="small text-muted">{etab
         ? t("Vous fixez ici la période et l'échéance de réception des fiches statistiques des établissements de votre département, selon le calendrier administratif de votre délégation. À la création, les administrateurs des établissements rattachés sont prévenus.")
-        : t("Vous fixez ici la période et l'échéance de réception des synthèses des délégations départementales de votre région. À la création, les délégations départementales sont prévenues.")}</p>
+        : t("Vous fixez ici la période et l'échéance de réception des synthèses des délégations départementales de votre région (elles sont prévenues à la création), ainsi que le calendrier de votre propre synthèse régionale.")}</p>
       <Alerte type={msg.type || "danger"} onFermer={() => setMsg({ type: "", texte: "" })}>{msg.texte}</Alerte>
       {d.peut_modifier
         ? <div className="card mb-3"><div className="card-body">
             <h2 className="h6">{form.id ? t("Modifier la campagne {v0} — {v1}", { v0: form.exercice, v1: periode(form.periode) }) : t("Nouvelle campagne")}</h2>
-            <FormulaireCampagne valeur={form} setValeur={setF} annees={d.annees} onEnregistrer={enregistrer} onAnnuler={() => setF(null)} occupe={occupe} />
+            <FormulaireCampagne valeur={form} setValeur={setF} annees={d.annees} onEnregistrer={enregistrer} onAnnuler={() => setF(null)} occupe={occupe}
+              niveauChoix={niveaux.length > 1 && <div className="col-sm-8 col-lg-4"><label className="form-label small" htmlFor="camp-niveau">{t("Campagne pour")}</label>
+                <select id="camp-niveau" className="form-select form-select-sm" disabled={!!form.id} value={form.niveau} onChange={(e) => setF({ ...form, niveau: e.target.value })}>
+                  {niveaux.map((k) => <option key={k} value={k}>{t(NIVEAUX_CAMPAGNE[k])}</option>)}</select></div>} />
           </div></div>
         : <div className="alert alert-light border small">{t("Seul le titulaire de la délégation crée ou modifie les campagnes.")}</div>}
-      <h2 className="h6">{etab ? t("Campagnes des fiches des établissements") : t("Campagnes des synthèses départementales")}</h2>
-      <TableauCampagnes campagnes={d.campagnes} avecPortee onModifier={modifier} peutModifier={(c) => d.peut_modifier && c.modifiable} />
-      <p className="small text-muted">{t("Une campagne fixée par NexIA School (nationale) s'applique tant que votre délégation n'en fixe pas une pour la même année et la même période.")}</p>
+      {niveaux.map((k) => <div key={k}>
+        <h2 className="h6">{k === "etablissement" ? t("Campagnes des fiches des établissements") : k === "departement" ? t("Campagnes des synthèses départementales") : t("Campagnes de ma synthèse régionale")}</h2>
+        <TableauCampagnes campagnes={d.campagnes.filter((c) => (c.niveau || d.niveau) === k)} avecPortee onModifier={modifier} peutModifier={(c) => d.peut_modifier && c.modifiable} />
+      </div>)}
+      {d.campagnes.some((c) => c.nationale) && <p className="small text-muted">{t("Les anciennes campagnes nationales sont conservées en lecture seule pour les fiches qui y sont rattachées : elles ne remplacent ni ne bloquent les campagnes de votre délégation.")}</p>}
       <div className="card mt-3"><div className="card-body small">
         <h2 className="h6">{t("Formules de calcul (communes à toutes les délégations)")}</h2>
         <p className="mb-1">{t("Couverture des programmes = leçons faites / leçons prévues ; heures = heures faites / heures dues ; assiduité = (heures dues − absences) / heures dues. Consolidation : somme des numérateurs / somme des dénominateurs (jamais la moyenne des taux).")}</p>

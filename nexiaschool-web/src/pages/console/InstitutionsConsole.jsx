@@ -7,7 +7,7 @@ import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { CATEGORIES_IA, STATUTS_DEMANDE } from "../../lib/institution.js"
 import { rpc, supabase, verifier } from "../../supabase.js"
-import { FormulaireCampagne, TableauCampagnes, anneeCourante, controlerCampagne } from "../institution/Calendrier.jsx"
+import { TableauCampagnes } from "../institution/Calendrier.jsx"
 
 function useAction() {
   const [message, setMessage] = useState(null)
@@ -177,44 +177,26 @@ function Rattachements() {
 function Campagnes() {
   const [d, erreur, recharger] = useDonnees(() => rpc("console_inst_parametres", { p: null }), [])
   const [message, executer] = useAction()
-  const vide = { niveau: "etablissement", type: "pedagogique", exercice: anneeCourante(), periode: "t1", ouverture: "", echeance: "", prolongation: "", ouvert: true, alertes: "7, 3, 1, 0, -1" }
-  const [f, setF] = useState(vide), [erreurSaisie, setErreurSaisie] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!d) return <Chargement />
   const p = d.parametres
-  const enregistrer = () => {
-    const e = controlerCampagne(f)
-    setErreurSaisie(e)
-    if (e) return
-    executer(() => rpc("console_inst_campagne", { p: { ...f, exercice: f.exercice.trim(), alertes_jours: f.alertes.split(",").map((x) => x.trim()).filter(Boolean) } })
-      .then(() => { setF(vide); recharger() }), "Campagne enregistrée ; les destinataires sont prévenus si elle est nouvelle ou si ses dates ont changé.")
-  }
   const niveaux = { etablissement: "Fiches des établissements", departement: "Synthèses départementales", region: "Synthèses régionales" }
   return (
     <>
       {message}
-      <div className="alert alert-info small">Les délégations fixent désormais elles-mêmes leur calendrier (menu « Campagnes et formules » de leur espace) :
-        la DDES pour les fiches de ses établissements, la DRES pour les synthèses de ses délégations départementales. Une campagne créée ici est
-        nationale : elle s'applique là où la délégation n'a pas fixé sa propre campagne pour la même année et la même période.</div>
+      <div className="alert alert-info small">La Console ne crée ni ne modifie plus de campagne. Les campagnes sont fixées par les délégations
+        (menu « Campagnes et formules » de leur espace) : la DDES pour les fiches des établissements de son département, la DRES pour les synthèses
+        des délégations départementales de sa région et pour sa propre synthèse régionale. Les établissements gardent leurs campagnes internes
+        (Paramètres → Fiches statistiques). Les anciennes campagnes nationales sont conservées en lecture seule, sans effet sur les délégations.</div>
       <div className="card mb-3"><div className="card-body small">
         <h2 className="h6">Formules (centralisées, documentées dans docs/PILOTAGE_INSTITUTIONNEL.md)</h2>
         <p className="mb-1">Couverture = (leçons faites en présentiel{p.inclure_digitalise ? " + leçons digitalisées faites" : ""}) / leçons prévues ; heures = heures faites / heures dues ; assiduité = (heures dues − absences) / heures dues. Agrégation : somme des numérateurs / somme des dénominateurs.</p>
         <label className="me-3"><input type="checkbox" className="form-check-input me-1" checked={p.inclure_digitalise} onChange={(e) => executer(() => rpc("console_inst_parametres", { p: { inclure_digitalise: e.target.checked } }).then(recharger))} />compter les leçons digitalisées dans la couverture (à valider)</label>
         <label><input type="checkbox" className="form-check-input me-1" checked={p.formules_validees} onChange={(e) => executer(() => rpc("console_inst_parametres", { p: { formules_validees: e.target.checked } }).then(recharger))} />formules validées par l'autorité compétente (retire la mention « à valider »)</label>
       </div></div>
-      <div className="card mb-3"><div className="card-body small">
-        <h2 className="h6">{f.id ? "Modifier la campagne" : "Nouvelle campagne nationale"}</h2>
-        {erreurSaisie && <div className="alert alert-danger py-2">{erreurSaisie}</div>}
-        <FormulaireCampagne valeur={f} setValeur={(x) => { setErreurSaisie(""); setF(x) }} onEnregistrer={enregistrer} onAnnuler={() => { setErreurSaisie(""); setF(vide) }}
-          niveauChoix={<div className="col-sm-4 col-lg-3"><label className="form-label small" htmlFor="camp-niveau">Niveau</label>
-            <select id="camp-niveau" className="form-select form-select-sm" disabled={!!f.id} value={f.niveau} onChange={(e) => setF({ ...f, niveau: e.target.value })}>
-              {Object.entries(niveaux).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>} />
-      </div></div>
       {Object.entries(niveaux).map(([k, l]) => (
-        <div key={k}><h2 className="h6">{l}</h2>
-          <TableauCampagnes avecPortee campagnes={d.campagnes.filter((c) => c.niveau === k)}
-            onModifier={(c) => { setErreurSaisie(""); setF({ id: c.id, niveau: c.niveau, type: c.type, exercice: c.exercice, periode: c.periode, ouverture: c.ouverture, echeance: c.echeance,
-              prolongation: c.prolongation || "", ouvert: c.ouvert, alertes: c.alertes_jours.join(", ") }); window.scrollTo({ top: 0, behavior: "smooth" }) }} /></div>))}
+        <div key={k}><h2 className="h6">{l} <span className="badge text-bg-light border fw-normal">lecture seule</span></h2>
+          <TableauCampagnes avecPortee campagnes={d.campagnes.filter((c) => c.niveau === k)} peutModifier={() => false} /></div>))}
     </>
   )
 }

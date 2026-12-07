@@ -156,17 +156,19 @@ do $$ begin perform public.er_etablissement_suivi(current_setting('app.ecamp')::
 exception when insufficient_privilege or sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : fiche de l''établissement réservée à l''administration'; end $$;
 
 -- 5. Délégations : campagne « évaluations régionales », distincte de la campagne pédagogique de la même période
-select pg_temp.etre(:'P') \g /dev/null
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'type', 'regionale', 'exercice', '2026-2027', 'periode', 't1',
+-- (campagnes fixées par les délégations : DDES du Mfoundi pour les établissements, DRES du Centre pour les synthèses)
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('type', 'regionale', 'exercice', '2026-2027', 'periode', 't1',
   'ouverture', public._aujourdhui() - 2, 'echeance', public._aujourdhui() + 10)::jsonb) as rcamp \gset
-select public.console_inst_campagne(json_build_object('niveau', 'departement', 'type', 'regionale', 'exercice', '2026-2027', 'periode', 't1',
-  'ouverture', public._aujourdhui() - 2, 'echeance', public._aujourdhui() + 20)::jsonb) as rcamp_d \gset
-do $$ begin perform public.console_inst_campagne(jsonb_build_object('niveau', 'etablissement', 'type', 'autre', 'exercice', '2026-2027', 'periode', 't1',
+do $$ begin perform public.inst_campagne_enregistrer(jsonb_build_object('type', 'autre', 'exercice', '2026-2027', 'periode', 't2',
     'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 3)); raise exception 'ÉCHEC : type inconnu';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : type de campagne inconnu refusé'; end $$;
+select pg_temp.etre(:'R1') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('type', 'regionale', 'exercice', '2026-2027', 'periode', 't1',
+  'ouverture', public._aujourdhui() - 2, 'echeance', public._aujourdhui() + 20)::jsonb) as rcamp_d \gset
 reset role;
 select pg_temp.verifier((select count(*) from public.inst_campagnes where niveau = 'etablissement' and exercice_libelle = '2026-2027' and periode = 't1'
-                          and departement_id is null) = 2,
+                          and departement_id = pg_temp.dep('Mfoundi')) = 2,
   'même période : une campagne pédagogique et une campagne des évaluations régionales coexistent');
 set role authenticated;
 select pg_temp.etre(:'E1') \g /dev/null

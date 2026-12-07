@@ -53,13 +53,14 @@ select pg_temp.verifier((public.inst_consolidation(:'rcamp') -> 'indicateurs' ->
   'retrait : consolidation régionale déjà reçue consultable par la DDES');
 select pg_temp.etre(:'R1') \g /dev/null
 select pg_temp.verifier((public.inst_consolidation(:'rcamp_d') ->> 'recus')::int = 1, 'retrait : historique régional consultable par la DRES');
+select set_config('app.rcamp_id', :'rcamp', false) \g /dev/null
 select pg_temp.etre(:'P') \g /dev/null
-select pg_temp.retiree('select public.console_inst_campagne(jsonb_build_object(''niveau'', ''etablissement'', ''type'', ''regionale'', ''exercice'', ''2028-2029'', ''periode'', ''t1'', ''ouverture'', public._aujourdhui(), ''echeance'', public._aujourdhui() + 10))',
-  'retrait : la console ne crée plus de campagne régionale');
-select pg_temp.retiree(format('select public.console_inst_campagne(jsonb_build_object(''id'', %L, ''ouverture'', public._aujourdhui(), ''echeance'', public._aujourdhui() + 30))', :'rcamp'),
-  'retrait : une campagne régionale existante n''est plus rouverte ni prolongée');
+do $$ begin perform public.console_inst_campagne(jsonb_build_object('id', current_setting('app.rcamp_id'), 'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 30));
+  raise exception 'ÉCHEC : console';
+exception when insufficient_privilege then raise notice 'ok : retrait : la console ne crée ni ne rouvre aucune campagne (prérogative des délégations)'; end $$;
+select pg_temp.etre(:'D1N') \g /dev/null
 do $$ begin
-  if public.console_inst_campagne(jsonb_build_object('niveau', 'etablissement', 'type', 'pedagogique', 'exercice', '2028-2029', 'periode', 't1',
+  if public.inst_campagne_enregistrer(jsonb_build_object('type', 'pedagogique', 'exercice', '2028-2029', 'periode', 't1',
        'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 10)) is null then raise exception 'ÉCHEC : campagne pédagogique'; end if;
   raise exception 'ANNULER';
 exception when sqlstate 'P0001' then if sqlerrm <> 'ANNULER' then raise; end if; raise notice 'ok : retrait : les campagnes pédagogiques se créent comme avant';

@@ -226,18 +226,37 @@ exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end i
 -- =========================================================================================================
 -- C. Fiches de synthèse statistiques : campagnes, pré-remplissage, formules et protections
 -- =========================================================================================================
+-- les campagnes sont fixées par les délégations (DDES du Mfoundi, DRES du Centre), plus par la Console
 select pg_temp.etre(:'P') \g /dev/null
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 't1',
+do $$ begin perform public.console_inst_campagne(jsonb_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 't1',
+    'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 10)); raise exception 'ÉCHEC : campagne créée par la Console';
+exception when insufficient_privilege then if sqlerrm not like 'Les campagnes sont fixées par les délégations%' then raise; end if;
+  raise notice 'ok : C0 la Console ne fixe plus de campagne'; end $$;
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 't1',
   'ouverture', public._aujourdhui() - 5, 'echeance', public._aujourdhui() + 10)::jsonb) as camp_t1 \gset
-select public.console_inst_campagne(json_build_object('niveau', 'departement', 'exercice', '2026-2027', 'periode', 't1',
-  'ouverture', public._aujourdhui() - 5, 'echeance', public._aujourdhui() + 20)::jsonb) as camp_d1 \gset
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 't3',
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 't3',
   'ouverture', public._aujourdhui() - 20, 'echeance', public._aujourdhui() - 1)::jsonb) as camp_t3 \gset
+do $$ begin perform public.inst_campagne_enregistrer(jsonb_build_object('niveau', 'region', 'exercice', '2026-2027', 'periode', 't2',
+    'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 3)); raise exception 'ÉCHEC : une DDES fixe une campagne régionale';
+exception when insufficient_privilege then raise notice 'ok : C0b une DDES ne fixe que les campagnes de ses établissements'; end $$;
 select set_config('app.camp_t1', :'camp_t1', false) \g /dev/null
-do $$ begin perform public.console_inst_campagne(jsonb_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 't2',
+do $$ begin perform public.inst_campagne_enregistrer(jsonb_build_object('exercice', '2026-2027', 'periode', 't2',
     'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() - 3)); raise exception 'ÉCHEC : échéance avant ouverture';
 exception when check_violation or sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : C1 calendrier cohérent exigé'; end $$;
+select pg_temp.etre(:'R1') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 't1',
+  'ouverture', public._aujourdhui() - 5, 'echeance', public._aujourdhui() + 20)::jsonb) as camp_d1 \gset
+select public.inst_campagne_enregistrer(json_build_object('niveau', 'region', 'exercice', '2026-2027', 'periode', 't1',
+  'ouverture', public._aujourdhui() - 5, 'echeance', public._aujourdhui() + 30)::jsonb) as camp_r1 \gset
+select pg_temp.verifier(exists (select 1 from jsonb_array_elements(public.inst_campagnes_gerer() -> 'campagnes') x where x ->> 'id' = :'camp_d1'
+                and x ->> 'niveau' = 'departement' and x ->> 'region_id' = current_setting('app.centre'))
+  and exists (select 1 from jsonb_array_elements(public.inst_campagnes_gerer() -> 'campagnes') x where x ->> 'id' = :'camp_r1'
+                and x ->> 'niveau' = 'region' and x ->> 'region_id' = current_setting('app.centre') and x ->> 'departement_id' is null)
+  and exists (select 1 from jsonb_array_elements(public.inst_campagnes_gerer() -> 'campagnes') x where x ->> 'id' = :'camp_r1' and (x ->> 'modifiable')::boolean),
+  'C0c : la DRES fixe les campagnes des synthèses départementales de sa région et celle de sa propre synthèse régionale');
 select pg_temp.etre(:'E1') \g /dev/null
+select public.etablissement_localisation(:'mfoundi') \g /dev/null
 select public.inst_fiche_preparer(:'camp_t1') as fiche1 \gset
 select set_config('app.fiche1', :'fiche1', false) \g /dev/null
 select public.inst_fiche_lire(:'fiche1') as f1 \gset
@@ -300,11 +319,9 @@ select public.inst_verifier_rattachement(:'etab2', true) \g /dev/null
 select pg_temp.etre(:'P') \g /dev/null
 select public.inst_verifier_rattachement(:'etab3', true) \g /dev/null
 select pg_temp.etre(:'E3') \g /dev/null
-select public.inst_fiche_preparer(:'camp_t1') as fiche3 \gset
-select set_config('app.fiche3', :'fiche3', false) \g /dev/null
-do $$ begin perform public.inst_fiche_publier(current_setting('app.fiche3')::uuid, true); raise exception 'ÉCHEC : publication sans délégation';
-exception when sqlstate 'P0001' then if sqlerrm not like 'Aucune délégation départementale active%' then raise; end if;
-  raise notice 'ok : D6 publication refusée si la délégation départementale n''existe pas ou n''est pas active'; end $$;
+do $$ begin perform public.inst_fiche_preparer(current_setting('app.camp_t1')::uuid); raise exception 'ÉCHEC : fiche hors département de la campagne';
+exception when sqlstate 'P0001' then if sqlerrm not like 'Campagne fermée ou introuvable%' then raise; end if;
+  raise notice 'ok : D6 sans délégation départementale, aucune campagne ne s''applique à l''établissement'; end $$;
 select pg_temp.etre(:'E1') \g /dev/null
 do $$ begin perform public.inst_fiche_publier(current_setting('app.fiche1')::uuid, false); raise exception 'ÉCHEC : anomalies non confirmées';
 exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : D7 confirmation exigée quand des anomalies sont signalées'; end $$;
@@ -415,8 +432,9 @@ select pg_temp.verifier(public.inst_fiche_lire(:'syn1') ->> 'acces' = 'destinata
 select pg_temp.etre(:'W1') \g /dev/null
 do $$ begin perform public.inst_fiche_lire(current_setting('app.syn1')::uuid); raise exception 'ÉCHEC : synthèse lue hors région';
 exception when insufficient_privilege then raise notice 'ok : F4 synthèse invisible hors de son circuit'; end $$;
-do $$ begin perform public.inst_consolidation(current_setting('app.camp_t1')::uuid) -> 'nb_fiches'; perform pg_temp.verifier(
-    (public.inst_consolidation(current_setting('app.camp_t1')::uuid) ->> 'nb_fiches')::int = 0, 'F5 : la délégation du Wouri ne consolide aucune fiche du Mfoundi'); end $$;
+do $$ begin perform public.inst_consolidation(current_setting('app.camp_t1')::uuid); raise exception 'ÉCHEC : consolidation hors circonscription';
+exception when sqlstate 'P0001' or insufficient_privilege then if sqlerrm like 'ÉCHEC%' then raise; end if;
+  raise notice 'ok : F5 la délégation du Wouri ne consolide pas la campagne du Mfoundi'; end $$;
 -- publication tardive signalée
 select pg_temp.etre(:'E2') \g /dev/null
 select public.inst_fiche_preparer(:'camp_t3') as fiche_t3 \gset
@@ -507,8 +525,8 @@ set role authenticated;
 do $$ begin perform pg_temp.etre(current_setting('app.E1')::uuid); perform * from public.inst_fiche_versions; raise exception 'ÉCHEC : lecture directe des versions';
 exception when insufficient_privilege then raise notice 'ok : I3 aucune lecture directe des tables institutionnelles'; end $$;
 -- alertes quotidiennes idempotentes
-select pg_temp.etre(:'P') \g /dev/null
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 't2',
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 't2',
   'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 30)::jsonb) as camp_t2 \gset
 reset role; set role anon;
 select public.inst_alertes_quotidiennes() as n1 \gset
@@ -520,8 +538,8 @@ select pg_temp.verifier(:n1 >= 2 and :n2 = 0
   'I4 : alertes d''ouverture aux seuls établissements rattachés et routables, sans doublon');
 -- bilan annuel : cumul des trimestres publiés et périodes manquantes signalées
 set role authenticated;
-select pg_temp.etre(:'P') \g /dev/null
-select public.console_inst_campagne(json_build_object('niveau', 'etablissement', 'exercice', '2026-2027', 'periode', 'annuel',
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 'annuel',
   'ouverture', public._aujourdhui() - 1, 'echeance', public._aujourdhui() + 60)::jsonb) as camp_an \gset
 select pg_temp.etre(:'E1') \g /dev/null
 select public.inst_fiche_preparer(:'camp_an') as fiche_an \gset
