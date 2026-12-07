@@ -7,7 +7,7 @@ import { Alerte, Chargement, FicheCode, useDonnees } from "../../composants/Comm
 import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { URL_MCP } from "../../lib/retour.js"
-import { AIDES_COURRIER, CATEGORIES_IA, PERMISSIONS, accord, normaliserBrouillon, periode, statutCourrier, suiviLecture, typeCourrier } from "../../lib/institution.js"
+import { AIDES_COURRIER, CATEGORIES_IA, PERMISSIONS, accord, libelleJournal, normaliserBrouillon, periode, statutCourrier, suiviLecture, typeCourrier } from "../../lib/institution.js"
 import { courrierPdf, fichePdf, synthesePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
 import { rpc, supabase } from "../../supabase.js"
@@ -17,7 +17,8 @@ import { BadgeStatut, HistoriqueFiche, ListeAnomalies, Notifications, Piece, Sel
 import { LectureCourrier } from "./Etablissement.jsx"
 import { AccesExceptionnels, CampagnesDelegation } from "./Calendrier.jsx"
 import ResultatsDelegation from "./Resultats.jsx"
-import { PeriodeDelegation } from "./Periode.jsx"
+import { dateDuJour } from "../../lib/periodeDelegation.js"
+import { PeriodeDelegation, usePeriode } from "./Periode.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
@@ -69,16 +70,16 @@ function Cadre({ espace, recharger }) {
         </aside>
         <main className="col py-3"><PeriodeDelegation delegation={delegation}>
           <Routes>
-            <Route index element={regional ? <TableauRegion /> : <TableauDepartement />} />
+            <Route index element={regional ? <TableauRegion /> : <TableauDepartement membre={membre} />} />
             <Route path="resultats" element={<ResultatsDelegation membre={membre} regional={regional} />} />
             <Route path="etablissements" element={<Etablissements membre={membre} />} />
             <Route path="delegations" element={<TableauRegion liste />} />
-            <Route path="fiches" element={regional ? <TableauRegion recues /> : <TableauDepartement recues />} />
+            <Route path="fiches" element={regional ? <TableauRegion recues /> : <TableauDepartement recues membre={membre} />} />
             <Route path="fiches/:id" element={<ExamenFiche membre={membre} />} />
             <Route path="retards" element={regional ? <TableauRegion retards membre={membre} /> : <TableauDepartement retards membre={membre} />} />
             <Route path="consolidation" element={<Consolidation niveau={regional ? "departement" : "etablissement"} />} />
-            <Route path="synthese" element={<Syntheses membre={membre} />} />
-            <Route path="synthese/:id" element={<EditeurSynthese membre={membre} />} />
+            <Route path="synthese" element={<Syntheses membre={membre} regional={regional} />} />
+            <Route path="synthese/:id" element={<EditeurSynthese membre={membre} regional={regional} />} />
             <Route path="courriers" element={<Courriers membre={membre} delegation={delegation} />} />
             <Route path="campagnes" element={<CampagnesDelegation />} />
             <Route path="fiches-brutes" element={regional ? <AccesExceptionnels /> : <Navigate to="/institution" replace />} />
@@ -117,7 +118,8 @@ function TableauDepartement({ recues = false, retards = false, membre }) {
   return (
     <>
       <h1 className="h4">{retards ? t("Établissements en retard") : recues ? t("Fiches statistiques reçues") : t("Tableau de bord départemental")}</h1>
-      <SelecteurCampagne {...camp} />
+      <SelecteurCampagne {...camp} vide={<EcranVide texte={t("Aucune campagne n'est encore fixée : sans elle, les établissements ne peuvent pas vous envoyer leur fiche.")}
+        action={peut(membre, "examen") || membre?.role === "titulaire" ? <Link className="btn btn-primary btn-sm" to="/institution/campagnes">{t("Fixer une campagne")}</Link> : null} />} />
       {!d ? (camp.id ? <Chargement /> : null) : <>
         {!recues && !retards && <Compteurs items={[["Établissements", c.etablissements], ["Fiches attendues", c.attendues], ["Publiées", c.publiees, "primary"], ["Non publiées", c.non_publiees],
           ["En retard", c.en_retard, c.en_retard ? "danger" : ""], ["En correction", c.correction, c.correction ? "warning" : ""], ["Examinées", c.examinees, "success"],
@@ -145,7 +147,12 @@ function TableauDepartement({ recues = false, retards = false, membre }) {
               <td>{e.derniere_action ? dateHeure(e.derniere_action) : "—"}</td><td>{e.consultee ? t("oui") : t("non")}</td>
               <td>{e.fiche_id && e.statut !== "non_publiee" && <Link className="btn btn-sm btn-outline-primary" to={`/institution/fiches/${e.fiche_id}`}>{t("Examiner")}</Link>}</td>
             </tr>))}</tbody></table></div>
-        {!lignes.length && <p className="text-muted small">{t("Aucun établissement dans cette vue.")}</p>}
+        {!lignes.length && <EcranVide icone={retards || recues ? "✅" : "ℹ️"} texte={filtre ? t("Aucun établissement n'a ce statut. Choisissez « Tous les statuts » pour tout revoir.")
+          : retards ? (d.campagne && d.campagne.echeance_effective >= dateDuJour() ? t("Aucun établissement n'est en retard : l'échéance du {v0} n'est pas encore passée.", { v0: date(d.campagne.echeance_effective) })
+              : t("Aucun établissement n'est en retard : tous les établissements confirmés ont envoyé leur fiche."))
+          : recues ? t("Aucune fiche reçue pour cette période. Les établissements peuvent l'envoyer jusqu'au {v0} ; vous serez prévenu à chaque réception.", { v0: date(d.campagne?.echeance_effective) })
+          : t("Aucun établissement confirmé pour le moment. Les établissements de votre département demandent leur rattachement ; confirmez-les dans « Établissements de mon département ».")}
+          action={!retards && !recues && !filtre ? <Link className="btn btn-sm btn-outline-primary" to="/institution/etablissements">{t("Établissements de mon département")}</Link> : null} />}
       </>}
     </>
   )
@@ -267,7 +274,10 @@ function Consolidation({ niveau }) {
     <>
       <h1 className="h4">{niveau === "departement" ? t("Analyse et consolidation régionale") : t("Analyse et consolidation")}</h1>
       <SelecteurCampagne {...camp} />
-      {!c ? (camp.id ? <Chargement /> : null) : <>
+      {c && !c.recus && <EcranVide texte={niveau === "departement"
+        ? t("Aucune synthèse départementale reçue pour cette période : la consolidation se remplira automatiquement à chaque synthèse reçue. Rien à faire pour l'instant.")
+        : t("Aucune fiche reçue pour cette période : la consolidation se remplira automatiquement à chaque fiche reçue. Rien à faire pour l'instant.")} />}
+      {!c ? (camp.id ? <Chargement /> : null) : !c.recus ? null : <>
         <Compteurs items={[["Attendues", c.attendus], ["Reçues", c.recus, "primary"], ["Manquantes", c.manquants, c.manquants ? "danger" : ""],
           ["En attente de correction", c.en_correction, c.en_correction ? "warning" : ""], ["Fiches consolidées", c.nb_fiches], ["Observations", c.nb_observations]]} />
         {c.campagne?.type === "regionale" && <BandeauRetraitRegionales delegation />}
@@ -306,50 +316,71 @@ function TableauRegion({ liste = false, recues = false, retards = false, membre 
   if (recues) lignes = lignes.filter((x) => x.statut !== "non_publiee")
   if (retards) lignes = lignes.filter((x) => x.statut === "non_publiee" && x.en_retard)
   const c = d?.compteurs
+  const echue = !!camp.campagne && camp.campagne.etat !== "a_venir" && camp.campagne.etat !== "ouverte"
+  const sansDelegation = (d?.departements || []).filter((x) => !x.delegation_id || !x.active).length
   async function relancer(ids) {
     setErr(""); try { setInfo(t("{v0} relance(s) envoyée(s).", { v0: await rpc("inst_relancer", { p_campagne: camp.id, p_cibles: ids }) })) } catch (x) { setErr(x.message) }
   }
   return (
     <>
       <h1 className="h4">{liste ? t("Délégations départementales") : recues ? t("Synthèses départementales reçues") : retards ? t("Départements en retard") : t("Tableau de bord régional")}</h1>
-      <SelecteurCampagne {...camp} />
+      <SelecteurCampagne {...camp} vide={<EcranVide texte={t("Vous n'avez pas encore fixé la campagne des synthèses départementales : sans elle, les DDES ne peuvent pas vous remettre leur synthèse.")}
+        action={<Link className="btn btn-primary btn-sm" to="/institution/campagnes">{t("Fixer la campagne des synthèses")}</Link>} />} />
       {!d ? (camp.id ? <Chargement /> : null) : <>
         {!liste && !recues && !retards && <Compteurs items={[["Départements", c.departements], ["Délégations actives", c.delegations_actives], ["Synthèses reçues", c.recues, "primary"],
           ["En retard", c.en_retard, c.en_retard ? "danger" : ""], ["En correction", c.correction, c.correction ? "warning" : ""], ["Examinées", c.examinees, "success"]]} />}
         <Alerte>{err}</Alerte><Alerte type="success">{info}</Alerte>
         {retards && peut(membre, "examen") && lignes.some((x) => x.delegation_id) && <button className="btn btn-sm btn-warning mb-2" onClick={() => relancer(lignes.filter((x) => x.delegation_id).map((x) => x.delegation_id))}>{t("Relancer les délégations en retard")}</button>}
-        <table className="table table-sm align-middle"><thead><tr><th>{t("Département")}</th><th>{t("Délégation")}</th><th>{t("Établissements rattachés")}</th><th>{t("Synthèse")}</th><th>{t("Publication")}</th><th>{t("Fiches comptées")}</th><th /></tr></thead>
+        {!lignes.length && <EcranVide icone={retards || recues ? "✅" : "ℹ️"} texte={retards
+            ? (echue ? t("Aucun département n'est en retard : toutes les délégations inscrites ont remis leur synthèse.") : t("Aucun département n'est en retard : l'échéance du {v0} n'est pas encore passée.", { v0: date(camp.campagne?.echeance_effective) }))
+            : recues ? t("Aucune synthèse reçue pour cette période. Les DDES peuvent la remettre jusqu'au {v0} ; vous serez prévenu à chaque réception. Rien à faire pour l'instant.", { v0: date(camp.campagne?.echeance_effective) })
+            : t("Aucun département n'est encore enregistré pour votre région.")} />}
+        {(retards || liste) && sansDelegation > 0 && <p className="small text-muted">{accord(sansDelegation, "{v0} département n'a pas encore de délégation inscrite : il ne peut ni remettre de synthèse ni être relancé. C'est à la DDES de ce département de s'inscrire sur la page d'inscription des délégués.",
+          "{v0} départements n'ont pas encore de délégation inscrite : ils ne peuvent ni remettre de synthèse ni être relancés. C'est à la DDES de chaque département de s'inscrire sur la page d'inscription des délégués.")}</p>}
+        {lignes.length > 0 && <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>{t("Département")}</th><th>{t("Délégation")}</th><th>{t("Établissements rattachés")}</th><th>{t("Synthèse")}</th><th>{t("Publication")}</th><th>{t("Fiches comptées")}</th><th /></tr></thead>
           <tbody>{lignes.map((x) => (
             <tr key={x.departement_id}><td>{x.departement}</td><td>{x.delegation ? (x.active ? t("active") : t("inactive")) : <span className="text-muted">{t("non enregistrée")}</span>}</td>
               <td>{x.etablissements}</td><td><BadgeStatut statut={x.statut} /></td><td>{x.publie_le ? dateHeure(x.publie_le) : "—"}</td><td>{nombre(x.nb_fiches)}</td>
-              <td>{x.fiche_id && x.statut !== "non_publiee" && <Link className="btn btn-sm btn-outline-primary" to={`/institution/fiches/${x.fiche_id}`}>{t("Examiner")}</Link>}</td></tr>))}</tbody></table>
-        <p className="small text-muted">{t("Les fiches brutes des établissements ne sont pas accessibles au niveau régional, sauf accès exceptionnel accordé par l'administrateur de NexIA School.")}</p>
+              <td>{x.fiche_id && x.statut !== "non_publiee" && <Link className="btn btn-sm btn-outline-primary" to={`/institution/fiches/${x.fiche_id}`}>{t("Examiner")}</Link>}</td></tr>))}</tbody></table></div>}
+        <p className="small text-muted">{t("Les fiches détaillées des établissements ne sont pas accessibles au niveau régional, sauf accès exceptionnel que vous accordez dans « Accès exceptionnels ».")}</p>
       </>}
     </>
   )
 }
 
-function Syntheses({ membre }) {
+function Syntheses({ membre, regional }) {
   const naviguer = useNavigate()
+  const { periode: travail } = usePeriode()
   const [liste, erreur] = useDonnees(() => rpc("inst_syntheses"), [])
   const [err, setErr] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
-  if (!liste) return <Chargement />
+  if (!liste) return <Chargement texte={t("Chargement de vos synthèses…")} />
   async function preparer(c) { setErr(""); try { naviguer(`/institution/synthese/${await rpc("inst_synthese_preparer", { p_campagne: c.id })}`) } catch (x) { setErr(x.message) } }
+  const enCours = (c) => travail && c.exercice === travail.exercice && c.periode === travail.periode
   return (
     <>
-      <h1 className="h4">{t("Ma synthèse")}</h1><Alerte>{err}</Alerte>
-      {!liste.length && <p className="text-muted">{t("Aucune campagne de synthèse n'est configurée.")}</p>}
-      <table className="table align-middle"><tbody>{liste.map((c) => (
-        <tr key={c.id}><td>{c.exercice} — {periode(c.periode)}</td><td>{t("Échéance : ")}{date(c.echeance_effective)}</td>
+      <h1 className="h4">{regional ? t("Ma synthèse régionale") : t("Ma synthèse départementale")}</h1><Alerte>{err}</Alerte>
+      {!liste.length && (regional
+        ? <EcranVide texte={t("Vous n'avez pas encore fixé le calendrier de votre synthèse régionale. Allez dans « Campagnes et formules », choisissez « Campagne pour : Ma synthèse régionale », puis revenez ici.")}
+            action={membre.role === "titulaire" ? <Link className="btn btn-primary" to="/institution/campagnes?pour=region">{t("Fixer le calendrier de ma synthèse")}</Link>
+              : <span className="small text-muted">{t("Seul le titulaire de la délégation fixe ce calendrier.")}</span>} />
+        : <EcranVide texte={t("La délégation régionale n'a pas encore fixé le calendrier des synthèses départementales. Rien à faire pour l'instant : vous serez prévenu dans « Notifications » dès qu'elle l'aura fixé.")} />)}
+      {liste.length > 0 && <div className="table-responsive"><table className="table align-middle"><tbody>{liste.map((c) => (
+        <tr key={c.id} className={enCours(c) ? "table-light" : ""}><td>{c.exercice} — {periode(c.periode)}{enCours(c) && <span className="badge text-bg-primary ms-2">{t("période en cours")}</span>}</td><td>{t("Échéance : ")}{date(c.echeance_effective)}</td>
           <td>{c.fiche ? <BadgeStatut statut={c.fiche.statut} /> : <span className="small text-muted">{t("Non commencée")}</span>}</td>
           <td className="text-end">{c.fiche ? <Link className="btn btn-sm btn-outline-primary" to={`/institution/synthese/${c.fiche.id}`}>{t("Ouvrir")}</Link>
-            : c.ouvert && c.type !== "regionale" && peut(membre, "synthese") ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Préparer")}</button> : null}</td></tr>))}</tbody></table>
+            : c.ouvert && c.type !== "regionale" && peut(membre, "synthese") ? <button className="btn btn-sm btn-primary" onClick={() => preparer(c)}>{t("Préparer")}</button> : null}</td></tr>))}</tbody></table></div>}
     </>
   )
 }
 
-function EditeurSynthese({ membre }) {
+/** Écran sans données : ce que cela signifie, et l'action à faire s'il y en a une. */
+function EcranVide({ texte, action, icone = "ℹ️" }) {
+  return <div className="alert alert-light border d-flex flex-column flex-sm-row gap-2 align-items-sm-center justify-content-between" role="status">
+    <span><span aria-hidden="true" className="me-1">{icone}</span>{texte}</span>{action && <span className="flex-shrink-0">{action}</span>}</div>
+}
+
+function EditeurSynthese({ membre, regional }) {
   const { id } = useParams()
   const [f, erreur, recharger] = useDonnees(() => rpc("inst_fiche_lire", { p_fiche: id }), [id])
   const [b, setB] = useState(null), [err, setErr] = useState(""), [info, setInfo] = useState(""), [conso, setConso] = useState(null)
@@ -379,7 +410,7 @@ function EditeurSynthese({ membre }) {
   const pub = f.publiee
   return (
     <>
-      <Link className="small" to="/institution/synthese">← {t("Mes synthèses")}</Link>
+      <Link className="small" to="/institution/synthese">← {regional ? t("Ma synthèse régionale") : t("Ma synthèse départementale")}</Link>
       <div className="d-flex justify-content-between flex-wrap gap-2 mt-1"><h1 className="h4">{f.niveau === "region" ? t("Synthèse régionale") : t("Synthèse départementale")} — {periode(f.periode)} {f.exercice}</h1>
         <div className="d-flex gap-2"><BadgeStatut statut={f.statut} />
           {(modifiable || pub) && <button className="btn btn-sm btn-outline-secondary" onClick={() => synthesePdf({ fiche: f, donnees: modifiable ? b : pub.donnees, indicateurs: modifiable ? { ...conso, attendus: conso?.attendus } : pub.indicateurs, version: modifiable ? null : pub.version, publieLe: pub?.publie_le, publiePar: pub?.publie_par })}>{modifiable ? t("Aperçu PDF") : t("PDF")}</button>}</div></div>
@@ -418,7 +449,9 @@ function Courriers({ membre, delegation }) {
       <Alerte type="success" onFermer={() => setInfo("")}>{info}</Alerte>
       {onglet === "nouveau" && <RedactionCourrier delegation={delegation} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
       {onglet === "envoyes" && (!envoyes ? <Chargement /> : <>
-        {!envoyes.length && <p className="text-muted">{t("Aucun courrier.")}</p>}
+        {!envoyes.length && <EcranVide texte={delegation.niveau === "departement" ? t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux établissements de votre département, ouvrez « Nouveau courrier ».")
+          : t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux délégations départementales de votre région, ouvrez « Nouveau courrier ».")}
+          action={peut(membre, "courriers") ? <button className="btn btn-sm btn-primary" onClick={() => setOnglet("nouveau")}>{t("Nouveau courrier")}</button> : null} />}
         {envoyes.map((c) => <div className="card mb-2" key={c.id}><div className="card-body py-2">
           <div className="d-flex justify-content-between flex-wrap gap-2"><button className="btn btn-link p-0 text-start" onClick={() => setOuvert(ouvert === c.id ? null : c.id)}>
             {c.reference || t("Non envoyé")} — {c.objet}</button>
@@ -436,7 +469,7 @@ function Courriers({ membre, delegation }) {
         </div></div>)}
       </>)}
       {onglet === "recus" && (!recus ? <Chargement /> : <>
-        {!recus.length && <p className="text-muted">{t("Aucun courrier.")}</p>}
+        {!recus.length && <EcranVide texte={t("Aucun courrier reçu de la délégation régionale pour le moment. Rien à faire : vous serez prévenu dans « Notifications » à chaque nouveau courrier.")} />}
         <div className="list-group mb-3">{recus.map((c) => <button key={c.destinataire_id} className={`list-group-item list-group-item-action ${ouvert === c.destinataire_id ? "active" : ""}`}
           onClick={async () => { setOuvert(c.destinataire_id); if (!c.lu_le) { await rpc("inst_courrier_lu", { p_destinataire: c.destinataire_id }); rechargerRecus() } }}>{c.reference} — {c.objet} <span className="small">· {c.expediteur?.nom}</span></button>)}</div>
         {(() => { const c = recus.find((x) => x.destinataire_id === ouvert); return c && <LectureCourrier c={c} dossier={`reponses/${delegation.id}`} recharger={rechargerRecus} peutRepondre={peut(membre, "courriers")} /> })()}
@@ -666,7 +699,9 @@ function ParametresEspace({ espace, recharger }) {
           </>}
       </div></div>}
       {membre.role === "titulaire" && <div className="card"><div className="card-body"><h2 className="h6">{t("Journal de la délégation")}</h2>
-        <ul className="small mb-0" style={{ maxHeight: 300, overflow: "auto" }}>{(journal || []).map((j, i) => <li key={i}>{dateHeure(j.le)} · {j.action} · {j.objet}</li>)}</ul></div></div>}
+        <p className="small text-muted">{t("Ce que les membres de votre délégation ont fait dans l'application, du plus récent au plus ancien.")}</p>
+        {!(journal || []).length ? <p className="small text-muted mb-0">{t("Rien n'est encore enregistré.")}</p>
+          : <ul className="small mb-0" style={{ maxHeight: 300, overflow: "auto" }}>{journal.map((j, i) => <li key={i}>{dateHeure(j.le)} · {libelleJournal(j.action, j.objet, delegation.niveau === "region")}{j.resultat && j.resultat !== "ok" ? ` (${t("échec")})` : ""}</li>)}</ul>}</div></div>}
     </>
   )
 }

@@ -141,3 +141,28 @@ export function compterAnomalies(anomalies = []) {
 
 export const MENTION_NON_OFFICIELLE = "Document généré avec NexIA School, service indépendant : il n'émane pas du MINESEC et ne vaut pas document officiel sans validation par l'autorité compétente."
 export const MENTION_FORMULES = "Formules de calcul en attente de validation : les taux sont indicatifs."
+
+/** Journal de la délégation : description en français courant de chaque opération (jamais le code brut). */
+export const JOURNAL_ACTIONS = {
+  "consultation|resultats": "Consultation de la page Résultats scolaires",
+  "consultation par dérogation|inst_fiche": "Consultation d'une fiche détaillée d'établissement (accès exceptionnel)",
+  "ajout de collaborateur": "Ajout d'un collaborateur", "retrait de collaborateur": "Retrait d'un collaborateur",
+  "droits de collaborateur modifiés": "Modification des droits d'un collaborateur", "nouveau code de collaborateur": "Nouveau code d'accès d'un collaborateur",
+  "application IA autorisée": "Connexion d'un assistant d'IA", "application IA déconnectée": "Déconnexion d'un assistant d'IA",
+  "clé IA créée": "Création d'un accès pour un assistant d'IA", "clé IA révoquée": "Retrait d'un accès d'assistant d'IA", "appel MCP": "Demande faite par votre assistant d'IA",
+  "campagne": "Enregistrement d'une campagne", "campagne créée": "Création d'une campagne", "campagne modifiée": "Modification d'une campagne", "relance": "Relance des retardataires",
+  "changement de titulaire": "Changement de titulaire", "création de délégation": "Création de la délégation", "paramètres de délégation": "Modification des réglages de la délégation",
+  "demande soumise": "Demande d'inscription envoyée", "décision sur demande": "Décision sur une demande d'inscription",
+  "commentaire": "Commentaire sur une fiche ou une synthèse", "demande de correction": "Demande de correction", "fiche examinée": "Fiche ou synthèse marquée comme examinée",
+  "courrier envoyé": "Envoi d'un courrier", "courrier lu": "Lecture d'un courrier reçu", "réponse à un courrier": "Réponse à un courrier",
+  "dérogation accordée": "Accès exceptionnel accordé", "dérogation révoquée": "Accès exceptionnel retiré",
+  "rattachement déclaré": "Demande de rattachement d'un établissement", "rattachement vérifié": "Rattachement d'un établissement confirmé", "rattachement refusé": "Rattachement d'un établissement refusé",
+  "reglage": "Réglage des séquences des évaluations régionales", "paramètres des formules": "Modification des formules de calcul", "référentiel": "Modification de la liste des régions et départements",
+}
+export function libelleJournal(action, objet, regional = false) {
+  if (action === "consultation" && objet === "inst_fiche") return t(regional ? "Consultation d'une synthèse départementale" : "Consultation d'une fiche d'établissement")
+  if (action === "publication") return t(regional ? "Publication de votre synthèse régionale" : "Publication de votre synthèse départementale")
+  const l = JOURNAL_ACTIONS[`${action}|${objet}`] || JOURNAL_ACTIONS[action]
+  if (l) return t(l)
+  return t(/^consultation/i.test(action || "") ? "Consultation d'une page" : "Autre opération dans votre espace")
+}

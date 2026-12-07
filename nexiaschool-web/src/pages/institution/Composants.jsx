@@ -180,7 +180,7 @@ export function Notifications({ onLu }) {
         <h1 className="h4 mb-0">{t("Notifications")}</h1>
         {aLire && <button className="btn btn-sm btn-outline-secondary" onClick={toutLire}>{t("Tout marquer comme lu")}</button>}
       </div>
-      {!liste.length && <p className="text-muted">{t("Aucune notification.")}</p>}
+      {!liste.length && <div className="alert alert-light border small" role="status">{t("Aucune notification pour le moment. Vous serez prévenu ici à chaque nouveau document, courrier ou échéance : rien à faire.")}</div>}
       <ul className="list-group">{liste.map((n) => (
         <li key={n.id} className={`list-group-item ${n.lu ? "" : "list-group-item-light fw-semibold"}`}>
           <div className="d-flex justify-content-between gap-2"><span>{n.lien ? <Link to={n.lien}>{n.titre}</Link> : n.titre}</span>

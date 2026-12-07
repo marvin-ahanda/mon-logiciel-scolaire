@@ -171,6 +171,7 @@ export function CampagnesDelegation() {
 export function AccesExceptionnels() {
   const [d, erreur, recharger] = useDonnees(() => rpc("inst_derogations"), [])
   const [fiches, erreurFiches, rechargerFiches] = useDonnees(() => rpc("inst_fiches_derogation"), [])
+  const [couverture] = useDonnees(() => rpc("inst_courrier_couverture"), [])
   const [f, setF] = useState({ departement: "", etablissement: "", jours: 7, motif: "" })
   const [msg, setMsg] = useState({ type: "", texte: "" }), [occupe, setOccupe] = useState(false)
   if (erreur || erreurFiches) return <Alerte>{erreur || erreurFiches}</Alerte>
@@ -184,13 +185,17 @@ export function AccesExceptionnels() {
   function accorder() {
     if (!f.departement && !f.etablissement) { setMsg({ type: "danger", texte: t("Choisissez un département ou un établissement de votre région.") }); return }
     if (f.motif.trim().length < 5) { setMsg({ type: "danger", texte: t("Indiquez le motif de l'accès (5 à 500 caractères).") }); return }
+    const depId = f.departement || d.etablissements.find((e) => e.id === f.etablissement)?.departement_id
+    const depNom = d.departements.find((x) => x.id === depId)?.nom
+    const sansDdes = !!depNom && (couverture?.sans_delegation || []).includes(depNom)
     agir(() => rpc("inst_derogation_accorder", { p_departement: f.departement || null, p_etablissement: f.etablissement || null, p_jours: Number(f.jours), p_motif: f.motif.trim() })
-      .then(() => setF({ departement: "", etablissement: "", jours: 7, motif: "" })), t("Accès accordé : la délégation départementale concernée a été prévenue."))
+      .then(() => setF({ departement: "", etablissement: "", jours: 7, motif: "" })),
+      sansDdes ? t("Accès accordé. Ce département n'a pas encore de délégation inscrite : personne n'a été prévenu.") : t("Accès accordé. La délégation départementale concernée a été prévenue dans ses notifications."))
   }
   return (
     <>
-      <h1 className="h4">{t("Accès exceptionnels aux fiches des établissements")}</h1>
-      <p className="small text-muted">{t("En temps normal, votre délégation ne reçoit que les synthèses départementales. Un accès exceptionnel vous ouvre, pour une durée limitée (90 jours au plus) et pour un motif précis, les fiches brutes des établissements d'un département ou d'un établissement de votre région. La délégation départementale concernée est prévenue ; chaque consultation est journalisée.")}</p>
+      <h1 className="h4">{t("Accès exceptionnels")}</h1>
+      <p className="small text-muted">{t("En temps normal, votre délégation ne reçoit que les synthèses départementales. Un accès exceptionnel vous ouvre, pour une durée limitée (90 jours au plus) et pour un motif précis, les fiches détaillées des établissements d'un département ou d'un seul établissement de votre région. La délégation départementale concernée est prévenue ; chaque consultation est notée dans le journal de votre délégation.")}</p>
       <Alerte type={msg.type || "danger"} onFermer={() => setMsg({ type: "", texte: "" })}>{msg.texte}</Alerte>
       {d.peut_modifier
         ? <div className="card mb-3"><div className="card-body"><h2 className="h6">{t("Accorder un accès")}</h2>
@@ -211,15 +216,15 @@ export function AccesExceptionnels() {
         : <div className="alert alert-light border small">{t("Seul le titulaire de la délégation accorde ou révoque un accès exceptionnel.")}</div>}
 
       <h2 className="h6">{t("Fiches accessibles en ce moment")}</h2>
-      {!fiches.length && <p className="text-muted small">{t("Aucun accès exceptionnel en cours.")}</p>}
+      {!fiches.length && <div className="alert alert-light border small" role="status">{t("Aucun accès exceptionnel en cours. Vous n'en avez besoin que pour consulter, à titre exceptionnel, les fiches détaillées d'un établissement : utilisez alors le formulaire « Accorder un accès ».")}</div>}
       {fiches.map((g) => <div className="card mb-2" key={g.derogation}><div className="card-body py-2">
         <div className="small text-muted">{t("Jusqu'au {v0} · motif : {v1}", { v0: dateHeure(g.fin), v1: g.motif })}</div>
-        {!g.fiches.length && <div className="small text-muted">{t("Aucune fiche publiée dans ce périmètre pour le moment.")}</div>}
+        {!g.fiches.length && <div className="small text-muted">{t("Aucune fiche n'a encore été envoyée par ces établissements : elles apparaîtront ici dès leur envoi, jusqu'à la fin de l'accès.")}</div>}
         <ul className="mb-0">{g.fiches.map((x) => <li key={x.id}><Link to={`/institution/fiches/${x.id}`}>{x.etablissement} — {periode(x.periode)} {x.exercice}</Link></li>)}</ul>
       </div></div>)}
 
       <h2 className="h6 mt-3">{t("Historique des accès")}</h2>
-      {!d.derogations.length ? <p className="text-muted small">{t("Aucun accès accordé.")}</p>
+      {!d.derogations.length ? <p className="text-muted small">{t("Vous n'avez encore accordé aucun accès exceptionnel.")}</p>
         : <div className="table-responsive"><table className="table table-sm align-middle small">
             <thead><tr><th>{t("Périmètre")}</th><th>{t("Motif")}</th><th>{t("Début")}</th><th>{t("Fin")}</th><th>{t("État")}</th><th /></tr></thead>
             <tbody>{d.derogations.map((g) => <tr key={g.id}>
@@ -227,7 +232,7 @@ export function AccesExceptionnels() {
               <td>{dateHeure(g.debut)}</td><td>{dateHeure(g.fin)}</td>
               <td>{g.revoquee_le ? t("Révoqué le {v0}", { v0: dateHeure(g.revoquee_le) }) : g.active ? <span className="badge text-bg-success">{t("Actif")}</span> : t("Expiré")}</td>
               <td className="text-end">{g.active && d.peut_modifier && <button type="button" className="btn btn-sm btn-outline-danger" disabled={occupe}
-                onClick={() => agir(() => rpc("inst_derogation_revoquer", { p_id: g.id }), t("Accès révoqué."))}>{t("Révoquer")}</button>}</td>
+                onClick={() => agir(() => rpc("inst_derogation_revoquer", { p_id: g.id }), t("Accès retiré : les fiches détaillées ne vous sont plus accessibles."))}>{t("Révoquer")}</button>}</td>
             </tr>)}</tbody></table></div>}
     </>
   )

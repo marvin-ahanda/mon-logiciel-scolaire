@@ -171,7 +171,7 @@ export function DemandeDelegue() {
           <input className="form-control" id="dem-just" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFichier(e.target.files?.[0] || null)} />
           {d?.justificatif && <div className="form-text">{t("Un justificatif est déjà joint ; vous pouvez le remplacer.")}</div>}</div>
         <p className="small text-muted mt-3">{t("Adresse vérifiée : ")}{session?.user?.email}. {t("Le compte reste inactif tant que l'administrateur de NexIA School ne l'a pas validé.")}</p>
-        <div className="d-flex gap-2"><button className="btn btn-outline-primary" disabled={envoi} onClick={() => enregistrer(false)}>{t("Enregistrer le brouillon")}</button>
+        <div className="d-flex gap-2"><button className="btn btn-outline-primary" disabled={envoi} onClick={() => enregistrer(false)}>{t("Enregistrer sans envoyer")}</button>
           <button className="btn btn-primary" disabled={envoi} onClick={() => enregistrer(true)}>{t("Soumettre ma demande")}</button></div>
       </div></div>}
     </div>

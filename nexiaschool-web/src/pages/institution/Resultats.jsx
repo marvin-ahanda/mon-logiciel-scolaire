@@ -10,7 +10,7 @@ import { rpc } from "../../supabase.js"
 import { usePeriode } from "./Periode.jsx"
 import { t } from "../../i18n.jsx"
 import { Barres, Courbes, Tuiles } from "../pv/Graphiques.jsx"
-import { Statut, libelleCourt, libellePeriode } from "../ResultatsAutomatiques.jsx"
+import { libelleCourt, libellePeriode } from "../ResultatsAutomatiques.jsx"
 
 const n2 = (v) => (v === null || v === undefined ? "—" : note(v))
 
@@ -122,8 +122,9 @@ function Couverture({ d }) {
   return (
     <>
       <div className={`alert small py-2 ${c.comptes < c.etablissements ? "alert-warning" : "alert-success"}`}>
-        {t("{v0} établissement(s) comptés sur {v1} : {v2} officiel(s), dont {v3} corrigé(s) après finalisation ; {v4} provisoire(s) ; {v5} sans résultat.", {
-          v0: c.comptes ?? 0, v1: c.etablissements ?? 0, v2: c.officiels ?? 0, v3: c.corriges ?? 0, v4: c.provisoires ?? 0, v5: c.indisponibles ?? 0 })}
+        {t("Établissements comptés : {v0} sur {v1}. Officiels : {v2}. En correction : {v3}. Provisoires : {v4}. Sans résultat : {v5}.", {
+          v0: c.comptes ?? 0, v1: c.etablissements ?? 0, v2: Math.max(0, (c.officiels ?? 0) - (c.reouverts ?? 0)), v3: c.reouverts ?? 0, v4: c.provisoires ?? 0, v5: c.indisponibles ?? 0 })}
+        {(c.reouverts ?? 0) > 0 && <>{" "}{t("« En correction » : l'établissement corrige des notes ; ses derniers chiffres officiels restent comptés.")}</>}
         {" "}{d.provisoires_inclus ? t("Les résultats provisoires sont inclus et peuvent encore changer.") : t("Seuls les résultats officiels (séquences verrouillées) sont comptés.")}
       </div>
       {seuils.length > 1 && <div className="alert alert-info small py-2">{t("Les établissements n'utilisent pas tous le même seuil de réussite ({v0}) : chaque taux applique le seuil de son établissement.", { v0: seuils.map((s) => `${note(s)}/20`).join(", ") })}</div>}
@@ -205,6 +206,18 @@ function SyntheseRegionale({ d, regional }) {
   )
 }
 
+/** Un seul statut par établissement : Officiel, En correction, Provisoire ou Indisponible. */
+const STATUTS_RESULTATS = {
+  officiel: ["text-bg-success", "Officiel", "Résultats arrêtés par l'établissement."],
+  reouvert: ["text-bg-warning", "En correction", "L'établissement corrige des notes : ses derniers chiffres officiels restent comptés."],
+  provisoire: ["text-bg-info", "Provisoire", "Notes encore modifiables : comptées seulement si vous incluez les résultats provisoires."],
+  indisponible: ["text-bg-light border", "Indisponible", "Aucune note pour cette période."],
+}
+function StatutDelegation({ statut }) {
+  const [classe, libelle, aide] = STATUTS_RESULTATS[statut] || ["text-bg-light border", statut || "—", ""]
+  return <span className={`badge ${classe}`} title={aide ? t(aide) : undefined}>{t(libelle)}</span>
+}
+
 function TableEtablissements({ d, reg, regional, onDetail }) {
   const liste = d.etablissements || []
   return (
@@ -216,14 +229,16 @@ function TableEtablissements({ d, reg, regional, onDetail }) {
         <tr key={e.id} className={e.compte ? "" : "text-muted"}>
           <td><button type="button" className="btn btn-link btn-sm p-0 text-start" onClick={() => onDetail(e.id)}>{e.nom}</button></td>
           {regional && <td>{e.departement}</td>}
-          <td><Statut statut={e.statut} />{e.version && <span className="small ms-1">v{e.version}{e.finalise_le ? ` · ${date(e.finalise_le)}` : ""}</span>}
-            {e.corrige && <span className="badge text-bg-light border ms-1">{t("Corrigé")}</span>}
-            {!e.compte && e.statut === "provisoire" && <span className="small ms-1">{t("(non compté)")}</span>}</td>
+          <td><StatutDelegation statut={e.statut} />
+            {e.finalise_le && <div className="small text-muted">{e.corrige ? t("version corrigée du {v0}", { v0: date(e.finalise_le) }) : t("officiel le {v0}", { v0: date(e.finalise_le) })}</div>}
+            {!e.compte && e.statut === "provisoire" && <div className="small text-muted">{t("non compté")}</div>}</td>
           <td className="text-end">{reg ? e.pres : e.valides}</td><td className="text-end">{reg ? e.moy : e.admis}</td>
           <td className={`text-end fw-semibold ${e.taux !== null && e.taux < 50 ? "text-danger" : ""}`}>{pourcentage(e.taux)}</td>
           <td className="text-end">{pourcentage(e.taux_f)}</td><td className="text-end">{pourcentage(e.taux_g)}</td><td className="text-end">{n2(e.moyenne)}</td>
         </tr>))}
-        {!liste.length && <tr><td colSpan={9} className="text-center text-muted py-3">{t("Aucun établissement rattaché et vérifié dans ce périmètre.")}</td></tr>}</tbody>
+        {!liste.length && <tr><td colSpan={9} className="text-muted py-3">{regional
+          ? t("Aucun établissement confirmé dans votre région pour le moment : chaque DDES confirme les établissements de son département. Rien à faire de votre part.")
+          : t("Aucun établissement confirmé dans votre département. Confirmez les demandes de rattachement dans « Établissements de mon département » : leurs résultats apparaîtront ici automatiquement.")}</td></tr>}</tbody>
     </table></div></div>
   )
 }
