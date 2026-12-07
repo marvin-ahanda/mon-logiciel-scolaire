@@ -1,7 +1,7 @@
 // Espace des délégations (départementale ou régionale) : tableau de bord, circonscription, fiches reçues, retards,
 // consolidation, synthèse, courriers, IA, notifications, paramètres. Toutes les autorisations sont vérifiées
 // par le serveur ; les menus ne font que refléter le niveau et les permissions du compte.
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Actualisation, Alerte, Chargement, FicheCode, Squelette, useDonnees, useDonneesMemorisees } from "../../composants/Communs.jsx"
 import { Copier } from "../../composants/Copier.jsx"
@@ -20,6 +20,7 @@ import ResultatsDelegation from "./Resultats.jsx"
 import { dateDuJour } from "../../lib/periodeDelegation.js"
 import { PeriodeDelegation, usePeriode } from "./Periode.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
+import { peutRediger, redigerRubrique } from "../../lib/redactionSynthese.js"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
 const ADRESSE_CONNEXION = typeof window === "undefined" ? "" : `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/institution/connexion`
@@ -434,7 +435,13 @@ function EditeurSynthese({ membre, regional }) {
   const { id } = useParams()
   const [f, erreur, recharger] = useDonnees(() => rpc("inst_fiche_lire", { p_fiche: id }), [id])
   const [b, setB] = useState(null), [err, setErr] = useState(""), [info, setInfo] = useState(""), [conso, setConso] = useState(null)
+  // remplissage automatique, rubrique par rubrique ; le texte écrit à la main est gardé pour être rendu si l'on revient au manuel
+  const [auto, setAuto] = useState({ observations: false, difficultes: false, recommandations: false }), manuel = useRef({})
   useEffect(() => { if (f) setB(normaliserBrouillon(f.brouillon)) }, [f])
+  useEffect(() => {   // données reçues entre-temps : les rubriques automatiques suivent la consolidation
+    if (!conso || !f) return
+    setB((x) => (x ? { ...x, ...Object.fromEntries(Object.keys(auto).filter((k) => auto[k]).map((k) => [k, redigerRubrique(k, conso, f.niveau)])) } : x))
+  }, [conso])  // eslint-disable-line react-hooks/exhaustive-deps
   const [campEtab] = useDonnees(() => (f ? rpc("inst_campagnes_lire", { p_niveau: f.niveau === "region" ? "departement" : "etablissement" }) : Promise.resolve([])), [f?.id])
   const [campMemeNiveau] = useDonnees(() => (f ? rpc("inst_campagnes_lire", { p_niveau: f.niveau }) : Promise.resolve(null)), [f?.id])
   useEffect(() => {
@@ -475,9 +482,28 @@ function EditeurSynthese({ membre, regional }) {
         {modifiable ? (conso ? <><p className="small">{t("Documents reçus : {v0} sur {v1} attendus.", { v0: conso.recus, v1: conso.attendus })}</p><TableIndicateurs indicateurs={conso.indicateurs} consolide /></> : <p className="small text-muted">{t("Aucune donnée reçue pour cette période.")}</p>)
           : pub ? <VueSynthese pub={pub} /> : <p className="small text-muted">{t("Aucune version publiée.")}</p>}</div></div>
       {modifiable && <div className="card mb-3"><div className="card-body">
+        <p className="small text-muted mb-2 synthese-aide-auto">{peutRediger(conso)
+          ? t("Pour chaque rubrique, écrivez vous-même ou activez « Remplir automatiquement » : le texte est alors rédigé à partir des {v0} document(s) reçu(s) et suit les données reçues. Désactivez pour revenir à votre propre texte.", { v0: conso.recus })
+          : t("Le remplissage automatique sera disponible dès qu'au moins un document aura été reçu pour cette période.")}</p>
         {[["observations", "Observations"], ["difficultes", "Difficultés"], ["recommandations", "Recommandations"]].map(([k, l]) => (
-          <div className="mb-2" key={k}><label className="form-label small" htmlFor={`syn-${k}`}>{t(l)}</label>
-            <textarea className="form-control" id={`syn-${k}`} rows={3} maxLength={4000} value={b[k]} onChange={(e) => setB({ ...b, [k]: e.target.value })} /></div>))}
+          <div className="mb-3" key={k} data-rubrique={k}>
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+              <label className="form-label small mb-0" htmlFor={`syn-${k}`}>{t(l)}</label>
+              <div className="form-check form-switch mb-0 small">
+                <input className="form-check-input" type="checkbox" role="switch" id={`syn-auto-${k}`} checked={auto[k]} disabled={!peutRediger(conso)}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    if (on) { manuel.current[k] = b[k]; setB({ ...b, [k]: redigerRubrique(k, conso, f.niveau) }) }
+                    else if ((manuel.current[k] || "").trim()) setB({ ...b, [k]: manuel.current[k] })
+                    setAuto({ ...auto, [k]: on })
+                  }} />
+                <label className="form-check-label" htmlFor={`syn-auto-${k}`}>{t("Remplir automatiquement")}</label>
+              </div>
+            </div>
+            <textarea className={`form-control${auto[k] ? " bg-body-tertiary" : ""}`} id={`syn-${k}`} rows={auto[k] ? 7 : 3} maxLength={4000} value={b[k]} readOnly={auto[k]}
+              onChange={(e) => setB({ ...b, [k]: e.target.value })} />
+            {auto[k] && <div className="form-text">{t("Texte rédigé automatiquement à partir des données reçues. Désactivez l'interrupteur pour le modifier.")}</div>}
+          </div>))}
         <div className="d-flex gap-2"><button className="btn btn-outline-primary btn-sm" onClick={enregistrer}>{t("Enregistrer")}</button>
           <button className="btn btn-primary btn-sm" onClick={publier} disabled={!!bloquante} aria-describedby={bloquante ? "blocage-publication" : undefined}
             title={bloquante ? t("Publication impossible : la campagne est fermée.") : undefined}>{t("Publier")}</button></div>
