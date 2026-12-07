@@ -97,6 +97,21 @@ select pg_temp.verifier((select count(*) = 1 and bool_and(niveau = 'etablissemen
 do $$ begin perform public.api_institution_actions(current_setting('app.cle_collab'), 'enregistrer_campagne', '{"periode": "t3", "annee_scolaire": "2040-2041", "ouverture": "2041-04-01", "echeance": "2041-05-01"}');
   raise exception 'collaborateur';
 exception when insufficient_privilege then raise notice 'ok : IA délégation : seul le titulaire fixe les campagnes'; end $$;
+-- 0075 : la DRES fixe aussi la campagne de sa propre synthèse régionale (pour = ma_synthese)
+do $$ begin perform public.api_institution_actions(current_setting('app.cle_grok'), 'enregistrer_campagne', '{"pour": "ma_synthese", "periode": "t2", "annee_scolaire": "2040-2041", "ouverture": "2041-03-01", "echeance": "2041-03-20"}');
+  raise exception 'DDES';
+exception when insufficient_privilege then raise notice 'ok : IA délégation : seule une DRES fixe la campagne de sa synthèse régionale'; end $$;
+select pg_temp.verifier((select x #>> '{donnees,operation}' = 'création' and (x ->> 'apercu')::boolean from (select public.api_institution_actions(:'cle_dres_act', 'enregistrer_campagne',
+     '{"pour": "ma_synthese", "periode": "t2", "annee_scolaire": "2040-2041", "ouverture": "2041-03-01", "echeance": "2041-03-20"}') x) s)
+    and not exists (select 1 from public.inst_campagnes where exercice_libelle = '2040-2041' and niveau = 'region'),
+  'IA délégation (DRES) : aperçu de la campagne de sa synthèse régionale, rien n''est créé');
+select public.api_institution_actions(:'cle_dres_act', 'enregistrer_campagne', '{"pour": "ma_synthese", "periode": "t2", "annee_scolaire": "2040-2041", "ouverture": "2041-03-01", "echeance": "2041-03-20", "confirmer": true}') \g /dev/null
+select public.api_institution_actions(:'cle_dres_act', 'enregistrer_campagne', '{"pour": "ma_synthese", "periode": "t2", "annee_scolaire": "2040-2041", "prolongation": "2041-03-31", "confirmer": true}') as campr \gset
+select pg_temp.verifier((select count(*) = 1 and bool_and(region_id = :'res_region' and departement_id is null and delegation_id = :'res_dres' and ouverture = '2041-03-01'
+       and echeance = '2041-03-20' and prolongation = '2041-03-31') from public.inst_campagnes where exercice_libelle = '2040-2041' and niveau = 'region')
+    and :'campr'::jsonb #>> '{donnees,operation}' = 'modification'
+    and (public.api_institution_actions(:'cle_dres_act', 'campagnes', '{}') #> '{donnees,campagnes_de_ma_synthese}') @> '[{"annee_scolaire": "2040-2041", "periode": "t2"}]',
+  'IA délégation (DRES) : campagne de sa synthèse régionale créée dans sa région, prolongée, puis visible dans ses campagnes');
 
 -- 4. Accès exceptionnels (DRES, titulaire)
 do $$ begin perform public.api_institution_actions(current_setting('app.cle_grok'), 'acces_exceptionnels', '{}'); raise exception 'DDES';

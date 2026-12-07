@@ -5927,6 +5927,6 @@ Object.assign(EN, {
   "Courriers, notes circulaires, réponses et relances des retardataires.": "Letters, circulars, replies and reminders to late submitters.",
   "Examen des fiches reçues.": "Review of received forms.",
   "Préparation et publication de la synthèse vers le niveau supérieur.": "Preparing and publishing the summary to the next level up.",
-  "Calendrier des campagnes pédagogiques (titulaire).": "Schedule of teaching campaigns (head of delegation).",
+  "Calendrier des campagnes pédagogiques, y compris celle de la synthèse régionale de la DRES (titulaire).": "Schedule of teaching campaigns, including the regional delegation's own regional summary (head of delegation).",
   "Accès exceptionnels accordés par la DRES (titulaire).": "Exceptional access granted by the DRES (head of delegation).",
 })

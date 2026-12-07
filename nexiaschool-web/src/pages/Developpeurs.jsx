@@ -25,7 +25,7 @@ const OUTILS_DELEGATIONS = [
   ["courriers_recus / envoyer_courrier / repondre_courrier / relancer ✎", "Courriers, notes circulaires, réponses et relances des retardataires."],
   ["commenter_fiche / demander_correction / marquer_fiche_examinee ✎", "Examen des fiches reçues."],
   ["ma_synthese / rediger_synthese / publier_synthese ✎", "Préparation et publication de la synthèse vers le niveau supérieur."],
-  ["campagnes / enregistrer_campagne ✎", "Calendrier des campagnes pédagogiques (titulaire)."],
+  ["campagnes / enregistrer_campagne ✎", "Calendrier des campagnes pédagogiques, y compris celle de la synthèse régionale de la DRES (titulaire)."],
   ["accorder_acces_exceptionnel / retirer_acces_exceptionnel ✎", "Accès exceptionnels accordés par la DRES (titulaire)."],
 ]
 
