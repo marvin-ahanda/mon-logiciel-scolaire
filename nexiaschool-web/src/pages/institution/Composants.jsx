@@ -148,17 +148,23 @@ export function HistoriqueFiche({ fiche }) {
   )
 }
 
-/** Notifications internes de l'espace (établissement ou délégation). */
+/** Notifications internes de l'espace (établissement ou délégation). Ouvrir la liste vaut lecture : les notifications sont
+ *  marquées lues aussitôt (la bulle et les compteurs disparaissent) ; les nouvelles restent en gras jusqu'au prochain affichage. */
 export function Notifications({ onLu }) {
   const [liste, erreur, recharger] = useDonnees(() => rpc("inst_notifications_lire"), [])
   async function toutLire() { await rpc("inst_notification_lue", { p_id: null }); recharger(); onLu?.(); window.dispatchEvent(new Event("institution:maj")) }
+  const aLire = !!liste?.some((n) => !n.lu)
+  useEffect(() => {
+    if (!aLire) return
+    rpc("inst_notification_lue", { p_id: null }).then(() => { onLu?.(); window.dispatchEvent(new Event("institution:maj")) }).catch(() => {})
+  }, [aLire]) // eslint-disable-line react-hooks/exhaustive-deps
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!liste) return <Chargement />
   return (
     <>
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h1 className="h4 mb-0">{t("Notifications")}</h1>
-        {liste.some((n) => !n.lu) && <button className="btn btn-sm btn-outline-secondary" onClick={toutLire}>{t("Tout marquer comme lu")}</button>}
+        {aLire && <button className="btn btn-sm btn-outline-secondary" onClick={toutLire}>{t("Tout marquer comme lu")}</button>}
       </div>
       {!liste.length && <p className="text-muted">{t("Aucune notification.")}</p>}
       <ul className="list-group">{liste.map((n) => (
