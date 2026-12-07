@@ -57,3 +57,12 @@ describe("accord en nombre", () => {
     } finally { delete globalThis.location; delete globalThis.localStorage; vi.resetModules() }
   })
 })
+
+describe("types des courriers montants", () => {
+  it("sépare les types adressés à la hiérarchie des types descendants", async () => {
+    const { typesPour } = await import("./institution.js")
+    const types = ["rappel", "information", "note_circulaire", "libre", "demande", "compte_rendu", "transmission"].map((code) => ({ code }))
+    expect(typesPour(types, true).map((x) => x.code)).toEqual(["information", "libre", "demande", "compte_rendu", "transmission"])
+    expect(typesPour(types, false).map((x) => x.code)).toEqual(["rappel", "information", "note_circulaire", "libre"])
+  })
+})

@@ -482,7 +482,7 @@ select pg_temp.verifier(public.inst_courriers_recus() -> 0 ->> 'reference' = :'r
 reset role;
 select pg_temp.verifier((select libelle from public.inst_courrier_types where code = 'note') = 'Note administrative'
   and (select libelle from public.inst_courrier_types where code = 'note_circulaire') = 'Note circulaire'
-  and (select count(*) from public.inst_courrier_types where actif) = 8, 'G9 : « Note circulaire » ajoutée, « Note administrative » conservée');
+  and (select count(*) from public.inst_courrier_types where actif) = 11, 'G9 : « Note circulaire » ajoutée, « Note administrative » conservée (11 types avec les courriers montants de 0079)');
 set role authenticated;
 select pg_temp.etre(:'C1') \g /dev/null
 select public.inst_courrier_couverture() as couv \gset
@@ -503,6 +503,53 @@ select pg_temp.verifier((:'couv')::jsonb ->> 'niveau' = 'region' and ((:'couv'):
         where d.niveau = 'departement' and d.actif and dp.region_id = (select region_id from public.inst_delegations where id = (select delegation_id from public.inst_membres where user_id = :'R1'))),
   'G12 : couverture DRES = délégations inscrites sur le nombre de départements, départements sans délégation listés');
 set role authenticated;
+select pg_temp.etre(:'D1N') \g /dev/null
+
+-- G13-G21 : courriers montants (0079) : DDES → DRES signé ; établissement → DDES et DRES
+select pg_temp.etre(:'D1N') \g /dev/null
+select public.inst_courrier_enregistrer('{"type": "compte_rendu", "objet": "Compte rendu de la rentrée", "corps": "Madame, Monsieur le Délégué régional, la rentrée est effective.", "montant": true}') as cour_m \gset
+select set_config('app.cour_m', :'cour_m', false) \g /dev/null
+do $$ begin perform public.inst_courrier_envoyer(current_setting('app.cour_m')::uuid, null, true); raise exception 'ÉCHEC : courrier montant envoyé aux établissements';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : G13 un brouillon destiné à la DRES ne part pas vers les établissements'; end $$;
+do $$ begin perform public.inst_courrier_envoyer_dres(current_setting('app.cour_m')::uuid, '{"nom": "", "qualite": ""}'); raise exception 'ÉCHEC : courrier non signé envoyé';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : G14 un courrier à la DRES doit être signé'; end $$;
+select public.inst_courrier_envoyer_dres(:'cour_m', '{"nom": "ATANGANA Paul", "qualite": "Le Délégué départemental", "signature": "pas une image"}') as env_m \gset
+select pg_temp.verifier((:'env_m')::jsonb ->> 'reference' like 'DDES/____/0003' and ((:'env_m')::jsonb ->> 'destinataires')::int = 1, 'G15 : courrier signé envoyé à la DRES, numéroté dans la série de la DDES');
+select pg_temp.etre(:'R1') \g /dev/null
+select x as recu_m from jsonb_array_elements(public.inst_courriers_recus()) x where x ->> 'reference' = (:'env_m')::jsonb ->> 'reference' \gset
+select pg_temp.verifier((:'recu_m')::jsonb -> 'signature' ->> 'nom' = 'ATANGANA Paul' and not ((:'recu_m')::jsonb -> 'signature' ? 'signature')
+  and ((:'recu_m')::jsonb ->> 'montant')::boolean and (:'recu_m')::jsonb -> 'expediteur' ->> 'niveau' = 'departement',
+  'G16 : la DRES reçoit le courrier signé (image invalide écartée), expéditeur départemental');
+do $$ begin perform public.inst_courrier_enregistrer('{"type": "demande", "objet": "Demande de la région", "corps": "...", "montant": true}'); raise exception 'ÉCHEC : la DRES écrit « vers le haut »';
+exception when insufficient_privilege then raise notice 'ok : G17 seule une DDES écrit à sa DRES'; end $$;
+select pg_temp.etre(:'E1') \g /dev/null
+select public.etab_courrier_destinataires() as dest_e \gset
+select pg_temp.verifier((:'dest_e')::jsonb -> 'ddes' ->> 'id' = :'del_mfoundi' and (:'dest_e')::jsonb -> 'dres' ->> 'id' = :'del_centre', 'G18 : l''établissement voit sa DDES et sa DRES');
+select public.etab_courrier_enregistrer(json_build_object('type', 'demande', 'objet', 'Demande d''enseignants de mathématiques', 'corps', 'Madame, Monsieur, nous manquons de deux enseignants.',
+  'pieces', json_build_array('courriers/' || :'etab1' || '/besoins.pdf'))::jsonb) as cour_e \gset
+select set_config('app.cour_e', :'cour_e', false) \g /dev/null
+do $$ begin perform public.etab_courrier_envoyer(current_setting('app.cour_e')::uuid, array['autre']); raise exception 'ÉCHEC : destinataire inconnu accepté';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : G19 destinataires limités à la DDES et à la DRES'; end $$;
+select public.etab_courrier_envoyer(:'cour_e', array['ddes', 'dres'], '{"nom": "Chef Un", "qualite": "Le Proviseur"}') as env_e \gset
+select pg_temp.verifier((:'env_e')::jsonb ->> 'reference' like 'ETAB/____/0001' and ((:'env_e')::jsonb ->> 'destinataires')::int = 2, 'G20 : courrier de l''établissement remis à la DDES et à la DRES');
+select pg_temp.etre(:'D1N') \g /dev/null
+select x ->> 'destinataire_id' as dest_e1 from jsonb_array_elements(public.inst_courriers_recus()) x where x ->> 'reference' = (:'env_e')::jsonb ->> 'reference' \gset
+select public.inst_courrier_repondre(:'dest_e1', 'Deux enseignants vous seront affectés.') \g /dev/null
+reset role;
+select pg_temp.verifier(exists (select 1 from public.inst_notifications where etablissement_id = :'etab1' and type = 'reponse' and objet_id = :'cour_e'), 'G21a : réponse notifiée à l''établissement');
+set role authenticated;
+select pg_temp.etre(:'E1') \g /dev/null
+select public.etab_courriers_envoyes() -> 0 as suivi_e \gset
+select pg_temp.verifier((select count(*) from jsonb_array_elements((:'suivi_e')::jsonb -> 'destinataires') d where d ->> 'statut' = 'repondu') = 1
+  and jsonb_array_length((:'suivi_e')::jsonb -> 'destinataires') = 2 and (:'suivi_e')::jsonb -> 'expediteur' ->> 'niveau' = 'etablissement',
+  'G21 : l''établissement suit son courrier (réponse de la DDES reçue)');
+do $$ begin update public.inst_courriers set corps = 'x' where id = current_setting('app.cour_e')::uuid; raise exception 'ÉCHEC : accès direct à la table';
+exception when insufficient_privilege then raise notice 'ok : G22 aucune écriture directe sur les courriers'; end $$;
+select pg_temp.etre(:'E4') \g /dev/null
+select public.etab_courrier_enregistrer('{"type": "libre", "objet": "Courrier d''un établissement non rattaché", "corps": "Bonjour, ceci est un essai."}') as cour_e4 \gset
+select set_config('app.cour_e4', :'cour_e4', false) \g /dev/null
+do $$ begin perform public.etab_courrier_envoyer(current_setting('app.cour_e4')::uuid, array['ddes']); raise exception 'ÉCHEC : établissement non rattaché';
+exception when sqlstate 'P0001' then if sqlerrm like 'ÉCHEC%' then raise; end if; raise notice 'ok : G23 un établissement au rattachement non confirmé n''écrit pas aux délégations'; end $$;
 select pg_temp.etre(:'D1N') \g /dev/null
 
 -- =========================================================================================================

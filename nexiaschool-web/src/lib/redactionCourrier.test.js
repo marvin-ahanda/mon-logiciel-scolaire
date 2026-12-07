@@ -7,6 +7,7 @@ describe("rédaction assistée d'un courrier", () => {
     expect(phrase("Est-ce possible ?")).toBe("Est-ce possible ?")
     expect(paragraphes("réunion des chefs d'établissement\nsalle des actes\n\n- apporter les fiches\n- être à l'heure"))
       .toEqual(["Réunion des chefs d'établissement. Salle des actes.", "– Apporter les fiches.\n– Être à l'heure."])
+    expect(paragraphes("rentrée effective\n- 2 postes vacants")).toEqual(["Rentrée effective.", "– 2 postes vacants."])
     expect(essentielSuffisant("ok")).toBe(false)
     expect(essentielSuffisant("fiches en retard")).toBe(true)
   })

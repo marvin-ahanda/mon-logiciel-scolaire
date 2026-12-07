@@ -24,7 +24,10 @@ export const STATUTS_COURRIER = { brouillon: "Non envoyé", envoye: "Envoyé", d
 export const statutCourrier = (s) => t(STATUTS_COURRIER[s] || s)
 
 /** Types de courriers (codes de la table inst_courrier_types) : libellé affiché et aide pour choisir. */
-export const TYPES_COURRIER = { rappel: "Rappel", correction: "Demande de correction", information: "Demande d'informations", convocation: "Convocation", note: "Note administrative", note_circulaire: "Note circulaire", rapport: "Demande de rapport", libre: "Courrier libre" }
+export const TYPES_COURRIER = { rappel: "Rappel", correction: "Demande de correction", information: "Demande d'informations", convocation: "Convocation", note: "Note administrative", note_circulaire: "Note circulaire", rapport: "Demande de rapport", libre: "Courrier libre", demande: "Demande", compte_rendu: "Compte rendu", transmission: "Transmission de documents" }
+/** Types d'un courrier adressé à la hiérarchie (DDES → DRES, établissement → DDES/DRES) ; les autres sont réservés aux courriers descendants. */
+export const TYPES_MONTANTS = ["demande", "compte_rendu", "transmission", "information", "libre"]
+export const typesPour = (types, montant) => (types || []).filter((x) => (montant ? TYPES_MONTANTS.includes(x.code) : !["demande", "compte_rendu", "transmission"].includes(x.code)))
 export const AIDES_COURRIER = {
   rappel: "Rappelle une échéance ou une obligation déjà connue.",
   correction: "Demande de corriger un document déjà transmis.",
@@ -34,6 +37,9 @@ export const AIDES_COURRIER = {
   note_circulaire: "Instruction ou information générale destinée à l'ensemble de vos destinataires ; la date limite est facultative.",
   rapport: "Demande un rapport écrit, avec une date limite.",
   libre: "Tout autre courrier.",
+  demande: "Sollicite une décision, un appui ou un moyen auprès de votre hiérarchie.",
+  compte_rendu: "Rend compte d'une activité, d'une situation ou d'un évènement.",
+  transmission: "Accompagne des documents transmis (joignez-les en pièce jointe).",
 }
 /** « 1 lu sur 3 · 0 réponse » : suivi d'un courrier envoyé. */
 export function suiviLecture(destinataires = []) {

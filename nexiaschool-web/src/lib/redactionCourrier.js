@@ -11,12 +11,13 @@ const APPELS = {
   ddes: "Madame, Monsieur le Délégué départemental",
   dres: "Madame, Monsieur le Délégué régional",
   parents: "Chers parents",
+  delegations: "Mesdames, Messieurs les Délégués",
 }
 export const appel = (destinataire) => t(APPELS[destinataire] || "Madame, Monsieur")
 
 /** Sens hiérarchique : un établissement écrit à sa DDES ou à sa DRES, une DDES à sa DRES (ascendant) ; l'inverse est descendant. */
 export const sensCourrier = (expediteur, destinataire) => {
-  const rang = { parents: 0, etablissement: 1, ddes: 2, dres: 3 }
+  const rang = { parents: 0, etablissement: 1, ddes: 2, dres: 3, delegations: 3 }
   return (rang[destinataire] ?? 0) > (rang[expediteur] ?? 0) ? "ascendant" : "descendant"
 }
 
@@ -34,7 +35,7 @@ const INTRO_DESCENDANT = {
 const INTRO_ASCENDANT = {
   demande: "J'ai l'honneur de solliciter de votre haute bienveillance votre appui, au sujet de : {v0}.",
   compte_rendu: "J'ai l'honneur de vous rendre compte de ce qui suit, au sujet de : {v0}.",
-  information: "J'ai l'honneur de porter à votre haute connaissance ce qui suit, au sujet de : {v0}.",
+  information: "J'ai l'honneur de solliciter de votre haute bienveillance les informations suivantes, au sujet de : {v0}.",
   transmission: "J'ai l'honneur de vous transmettre, au sujet de : {v0}, les éléments suivants.",
   rapport: "J'ai l'honneur de vous adresser le rapport suivant, au sujet de : {v0}.",
   reclamation: "J'ai l'honneur de porter à votre haute attention la réclamation suivante, au sujet de : {v0}.",
@@ -85,16 +86,17 @@ const PUCE = /^\s*(?:[-–—•*]|\d+[.)])\s+/
  * les lignes commençant par « - », « • » ou « 1. » deviennent une liste à puces, les autres sont jointes en phrases.
  */
 export function paragraphes(essentiel) {
-  return String(essentiel || "").replace(/\r\n/g, "\n").split(/\n\s*\n/).map((bloc) => {
-    const lignes = bloc.split("\n").map((l) => l.trim()).filter(Boolean), out = []
-    let courant = []
-    const vider = () => { if (courant.length) { out.push(courant.map(phrase).join(" ")); courant = [] } }
-    for (const l of lignes) {
-      if (PUCE.test(l)) { vider(); out.push(`– ${phrase(l.replace(PUCE, ""))}`) } else courant.push(l)
+  const out = []
+  for (const bloc of String(essentiel || "").replace(/\r\n/g, "\n").split(/\n\s*\n/)) {
+    let prose = [], puces = []
+    const viderProse = () => { if (prose.length) { out.push(prose.map(phrase).join(" ")); prose = [] } }
+    const viderPuces = () => { if (puces.length) { out.push(puces.join("\n")); puces = [] } }
+    for (const l of bloc.split("\n").map((x) => x.trim()).filter(Boolean)) {
+      if (PUCE.test(l)) { viderProse(); puces.push(`– ${phrase(l.replace(PUCE, ""))}`) } else { viderPuces(); prose.push(l) }
     }
-    vider()
-    return out.join("\n")
-  }).filter(Boolean)
+    viderProse(); viderPuces()
+  }
+  return out
 }
 
 /** Vrai si l'essentiel est assez long pour rédiger (quelques mots). */

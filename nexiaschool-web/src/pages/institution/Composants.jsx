@@ -243,3 +243,50 @@ export function VueRegionale({ donnees, indicateurs }) {
     </>
   )
 }
+
+/** Image de signature ou de cachet (PNG ou JPEG, 500 Ko au plus) lue en data URL, comme la signature des courriers aux parents. */
+export function lireImageSignature(fichier) {
+  return new Promise((ok, ko) => {
+    if (!fichier) return ok(null)
+    if (!/^image\/(png|jpeg)$/.test(fichier.type)) return ko(new Error(t("La signature doit être une image PNG ou JPEG.")))
+    if (fichier.size > 500 * 1024) return ko(new Error(t("Image trop volumineuse (500 Ko au plus).")))
+    const l = new FileReader(); l.onload = () => ok(String(l.result)); l.onerror = () => ko(new Error(t("Lecture de l'image impossible."))); l.readAsDataURL(fichier)
+  })
+}
+
+/** Bloc de signature d'un courrier : nom et qualité du signataire, image de signature et cachet facultatifs. */
+export function BlocSignature({ id, valeur, onChange, obligatoire = false, titre }) {
+  const [err, setErr] = useState("")
+  const maj = (k, v) => onChange({ ...valeur, [k]: v })
+  async function image(k, f) { setErr(""); try { maj(k, await lireImageSignature(f)) } catch (x) { setErr(x.message) } }
+  return (
+    <fieldset className="border rounded p-2 mt-3 bloc-signature" data-obligatoire={obligatoire ? "oui" : "non"}>
+      <legend className="float-none w-auto px-1 fs-6 mb-0">{titre || t("Signature du courrier")}{obligatoire && <span className="text-danger"> *</span>}</legend>
+      <div className="row g-2">
+        <div className="col-md-6"><label className="form-label small" htmlFor={`${id}-nom`}>{t("Nom du signataire")}</label>
+          <input className="form-control form-control-sm" id={`${id}-nom`} maxLength={150} value={valeur.nom || ""} onChange={(e) => maj("nom", e.target.value)} /></div>
+        <div className="col-md-6"><label className="form-label small" htmlFor={`${id}-qualite`}>{t("Qualité")}</label>
+          <input className="form-control form-control-sm" id={`${id}-qualite`} maxLength={100} value={valeur.qualite || ""} onChange={(e) => maj("qualite", e.target.value)} /></div>
+        <div className="col-md-6"><label className="form-label small" htmlFor={`${id}-image`}>{t("Image de la signature (facultative, PNG ou JPEG)")}</label>
+          <input className="form-control form-control-sm" id={`${id}-image`} type="file" accept="image/png,image/jpeg" onChange={(e) => image("signature", e.target.files?.[0])} /></div>
+        <div className="col-md-6"><label className="form-label small" htmlFor={`${id}-cachet`}>{t("Cachet (facultatif, PNG ou JPEG)")}</label>
+          <input className="form-control form-control-sm" id={`${id}-cachet`} type="file" accept="image/png,image/jpeg" onChange={(e) => image("cachet", e.target.files?.[0])} /></div>
+      </div>
+      {err && <div className="text-danger small mt-1" role="alert">{err}</div>}
+      <SignatureAffichee signature={valeur} apercu />
+    </fieldset>)
+}
+
+/** Signature apposée au bas d'un courrier (lecture) ; « apercu » : avant l'envoi. */
+export function SignatureAffichee({ signature: s, apercu = false }) {
+  if (!s || !(s.nom || s.qualite || s.signature || s.cachet)) return null
+  return (
+    <div className="signature-courrier text-end small mt-2" aria-label={t("Signature")}>
+      {s.qualite && <div className="fw-semibold">{s.qualite}</div>}
+      {(s.signature || s.cachet) && <div className="d-flex justify-content-end align-items-center gap-2 my-1">
+        {s.cachet && <img src={s.cachet} alt={t("Cachet")} style={{ maxHeight: 56 }} />}
+        {s.signature && <img src={s.signature} alt={t("Signature")} style={{ maxHeight: 44 }} />}</div>}
+      {s.nom && <div>{s.nom}</div>}
+      <div className="text-muted">{apercu ? t("Signé électroniquement à l'envoi") : s.le ? t("Signé électroniquement le {v0}", { v0: dateHeure(s.le) }) : t("Signé électroniquement")}</div>
+    </div>)
+}

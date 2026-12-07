@@ -175,8 +175,22 @@ export async function courrierPdf(c, destinataires = [], { imprimer = false, fen
     doc.text(x, M, y); y += x.length * 4.8 + 1.5
   }
   y += 8
-  doc.setFont("helvetica", "bold"); doc.text(pdf(c.auteur || ""), L - M, y, { align: "right" })
-  doc.setFont("helvetica", "normal"); if (c.fonction) doc.text(pdf(c.fonction), L - M, y + 5, { align: "right" })
+  const sg = c.signature
+  if (sg && (sg.nom || sg.qualite)) {                     // courrier signé : qualité, signature et cachet, nom
+    if (y + 40 > H - 30) { doc.addPage(); y = M + 4 }
+    doc.setFont("helvetica", "bold"); if (sg.qualite) doc.text(pdf(sg.qualite), L - M, y, { align: "right" })
+    let yi = y + 3
+    const img = (src, w, h, x) => { try { doc.addImage(src, /^data:image\/png/.test(src) ? "PNG" : "JPEG", x, yi, w, h) } catch { /* image illisible : ignorée */ } }
+    if (sg.cachet) img(sg.cachet, 22, 22, L - M - 70)
+    if (sg.signature) img(sg.signature, 40, 16, L - M - 40)
+    if (sg.cachet || sg.signature) yi += 24
+    doc.setFont("helvetica", "normal"); if (sg.nom) doc.text(pdf(sg.nom), L - M, yi + 3, { align: "right" })
+    doc.setFontSize(8); doc.text(pdf(sg.le ? t("Signé électroniquement le {v0}", { v0: dateLongue(sg.le) }) : t("Signé électroniquement à l'envoi")), L - M, yi + 8, { align: "right" }); doc.setFontSize(10)
+    y = yi + 4
+  } else {
+    doc.setFont("helvetica", "bold"); doc.text(pdf(c.auteur || ""), L - M, y, { align: "right" })
+    doc.setFont("helvetica", "normal"); if (c.fonction) doc.text(pdf(c.fonction), L - M, y + 5, { align: "right" })
+  }
   if ((c.pieces || []).length) {
     y += 14; doc.setFontSize(8.5)
     doc.text(pdf(`${t("Pièces jointes : ")}${c.pieces.map((p) => p.split("/").pop()).join(", ")}`), M, y)

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { date, dateHeure } from "../../lib/format.js"
-import { CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne, typeCampagne, typeCourrier } from "../../lib/institution.js"
+import { AIDES_COURRIER, CHAMPS_HEURES, CHAMPS_LECONS, SOURCES, typesPour, afficherValeur, compterAnomalies, ligneVide, lireValeur, normaliserBrouillon, periode, sourceValeur, statutCourrier, tauxLigne, typeCampagne, typeCourrier } from "../../lib/institution.js"
 import { calculLigne } from "../../lib/fichesRegionales.js"
 import { grouper } from "../../lib/fichesStat.js"
 import { courrierPdf, fichePdf } from "../../lib/institutionPdf.js"
@@ -12,7 +12,9 @@ import { useSession } from "../../Session.jsx"
 import { rpc } from "../../supabase.js"
 import { t } from "../../i18n.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
-import { BadgeStatut, ChoixLocalisation, HistoriqueFiche, ListeAnomalies, Notifications, Piece, TableIndicateurs, VueFiche, deposerPiece, taux } from "./Composants.jsx"
+import RedactionAssistee from "../../composants/RedactionAssistee.jsx"
+import { signaturesEnService } from "../../lib/signatures.js"
+import { BadgeStatut, BlocSignature, ChoixLocalisation, HistoriqueFiche, ListeAnomalies, Notifications, Piece, SignatureAffichee, TableIndicateurs, VueFiche, deposerPiece, taux } from "./Composants.jsx"
 
 const MODIFIABLES = ["brouillon", "prete", "correction_demandee", "corrigee"]
 const DELAI_ENREGISTREMENT = 2500
@@ -322,7 +324,7 @@ function SaisieRegionale({ b, modifier, ligne, ind }) {
 export function CourriersInstitutionnels() {
   const { etablissement } = useSession()
   const [liste, erreur, recharger] = useDonnees(() => rpc("inst_courriers_recus"), [])
-  const [ouvert, setOuvert] = useState(null), [onglet, setOnglet] = useState("recus")
+  const [ouvert, setOuvert] = useState(null), [onglet, setOnglet] = useState("recus"), [info, setInfo] = useState("")
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!liste) return <Chargement />
   const visibles = onglet === "reponses" ? liste.filter((c) => c.reponses.length) : liste.filter((c) => c.statut_reception !== "archive")
@@ -331,8 +333,14 @@ export function CourriersInstitutionnels() {
       <h1 className="h4">{t("Courriers institutionnels")}</h1>
       <ul className="nav nav-tabs mb-3">
         <li className="nav-item"><button className={`nav-link ${onglet === "recus" ? "active" : ""}`} onClick={() => setOnglet("recus")}>{t("Courriers reçus")}</button></li>
-        <li className="nav-item"><button className={`nav-link ${onglet === "reponses" ? "active" : ""}`} onClick={() => setOnglet("reponses")}>{t("Courriers envoyés et réponses")}</button></li>
+        <li className="nav-item"><button className={`nav-link ${onglet === "reponses" ? "active" : ""}`} onClick={() => setOnglet("reponses")}>{t("Mes réponses")}</button></li>
+        <li className="nav-item"><button className={`nav-link ${onglet === "ecrire" ? "active" : ""}`} onClick={() => { setInfo(""); setOnglet("ecrire") }}>{t("Écrire à ma délégation")}</button></li>
+        <li className="nav-item"><button className={`nav-link ${onglet === "envoyes" ? "active" : ""}`} onClick={() => setOnglet("envoyes")}>{t("Mes courriers envoyés")}</button></li>
       </ul>
+      <Alerte type="success" onFermer={() => setInfo("")}>{info}</Alerte>
+      {onglet === "ecrire" && <EcrireDelegation onEnvoye={(m) => { setInfo(m); setOnglet("envoyes") }} />}
+      {onglet === "envoyes" && <MesCourriersEnvoyes />}
+      {["recus", "reponses"].includes(onglet) && <>
       {!visibles.length && <p className="text-muted">{t("Aucun courrier.")}</p>}
       <div className="list-group mb-3">{visibles.map((c) => (
         <button key={c.destinataire_id} className={`list-group-item list-group-item-action ${ouvert === c.destinataire_id ? "active" : ""} ${c.lu_le ? "" : "fw-semibold"}`}
@@ -341,6 +349,7 @@ export function CourriersInstitutionnels() {
           <div className="small">{c.expediteur?.nom} · {dateHeure(c.envoye_le)}{c.date_limite ? ` · ${t("réponse avant le ")}${date(c.date_limite)}` : ""}</div>
         </button>))}</div>
       {(() => { const c = liste.find((x) => x.destinataire_id === ouvert); return c && <LectureCourrier c={c} dossier={`reponses/${etablissement?.id}`} recharger={recharger} /> })()}
+      </>}
     </>
   )
 }
@@ -363,6 +372,7 @@ export function LectureCourrier({ c, dossier, recharger, peutRepondre = true }) 
           <button className="btn btn-sm btn-outline-secondary" onClick={async () => { await rpc("inst_courrier_archiver", { p_courrier: c.id }); recharger() }}>{t("Archiver")}</button></div></div>
       <p className="small text-muted">{c.reference} · {typeCourrier(c.type, c.type_libelle)} · {c.expediteur?.nom} · {c.auteur}{c.fonction ? `, ${c.fonction}` : ""} · {dateHeure(c.envoye_le)}</p>
       <div style={{ whiteSpace: "pre-wrap" }} className="mb-2">{c.corps}</div>
+      <SignatureAffichee signature={c.signature} />
       {c.pieces.length > 0 && <p className="small">{t("Pièces jointes : ")}{c.pieces.map((p) => <Piece key={p} chemin={p} />)}</p>}
       {c.reponses.map((r, i) => <div key={i} className="border rounded p-2 small mb-2"><div className="text-muted">{dateHeure(r.le)} · {r.auteur}</div>
         <div style={{ whiteSpace: "pre-wrap" }}>{r.texte}</div>{r.pieces.map((p) => <Piece key={p} chemin={p} />)}</div>)}
@@ -375,4 +385,97 @@ export function LectureCourrier({ c, dossier, recharger, peutRepondre = true }) 
       </form>}
     </div></div>
   )
+}
+
+/** Établissement → sa DDES et/ou sa DRES : rédaction assistée, pièce jointe, signature et cachet du chef d'établissement. */
+function EcrireDelegation({ onEnvoye }) {
+  const { etablissement } = useSession()
+  const [d, erreur] = useDonnees(() => rpc("etab_courrier_destinataires"), [])
+  const [types] = useDonnees(() => rpc("inst_courrier_types_lire"), [])
+  const [enService] = useDonnees(() => signaturesEnService().catch(() => ({})), [])
+  const [f, setF] = useState({ id: null, type: "demande", objet: "", corps: "", date_limite: "", pieces: [] })
+  const [cibles, setCibles] = useState(["ddes"]), [fichier, setFichier] = useState(null), [err, setErr] = useState(""), [envoi, setEnvoi] = useState(false), [pret, setPret] = useState(false)
+  const [signer, setSigner] = useState(true)
+  const [signature, setSignature] = useState({ nom: etablissement?.nom_chef || "", qualite: t("Le Chef d'établissement") })
+  useEffect(() => { if (enService) setSignature((x) => ({ ...x, signature: x.signature || enService.signature?.donnees || undefined, cachet: x.cachet || enService.cachet?.donnees || undefined })) }, [enService])
+  if (erreur) return <Alerte>{erreur}</Alerte>
+  if (!d || !types) return <Chargement />
+  const proposes = typesPour(types, true)
+  const choix = [["ddes", t("Ma délégation départementale (DDES)"), d.ddes], ["dres", t("Ma délégation régionale (DRES)"), d.dres]]
+  const valides = cibles.filter((c) => d[c])
+  const destinataire = valides.length === 2 ? "delegations" : valides[0] || "ddes"
+  if (d.rattachement !== "verifie") return (
+    <div className="alert alert-info">{d.rattachement === "declare"
+      ? t("Votre rattachement attend la confirmation de votre délégation départementale. Vous pourrez écrire à vos délégations dès qu'elle l'aura confirmé.")
+      : <>{t("Déclarez d'abord le département de votre établissement dans « Fiches statistiques » ; vous pourrez écrire à vos délégations après la confirmation de la DDES.")} <Link to="/fiches-statistiques">{t("Fiches statistiques")}</Link></>}</div>)
+  async function envoyer() {
+    setErr("")
+    if (!confirm(t("Un courrier envoyé ne peut plus être modifié. Envoyer maintenant ?"))) return
+    setEnvoi(true)
+    let enregistre = false
+    try {
+      const piece = await deposerPiece(`courriers/${etablissement?.id}`, fichier)
+      const p = { ...f, pieces: piece ? [...f.pieces, piece] : f.pieces, date_limite: f.date_limite || null }
+      const id = await rpc("etab_courrier_enregistrer", { p }); setF({ ...p, id }); setFichier(null); enregistre = true
+      const r = await rpc("etab_courrier_envoyer", { p_courrier: id, p_cibles: valides, p_signature: signer ? signature : null })
+      onEnvoye(t("Courrier envoyé (réf. {v0}) à : {v1}.", { v0: r?.reference || "", v1: (r?.noms || []).join(", ") }))
+    } catch (x) {
+      setErr(enregistre ? t("Le courrier est enregistré, mais il n'a pas été envoyé : {v0}", { v0: x.message }) : x.message)
+    } finally { setEnvoi(false) }
+  }
+  return (
+    <div className="card"><div className="card-body">
+      <p className="small text-muted">{t("Écrivez à votre délégation départementale, à votre délégation régionale, ou aux deux. Le courrier arrive dans leur espace NexIA School ; leurs réponses s'affichent dans « Mes courriers envoyés ».")}</p>
+      <Alerte>{err}</Alerte>
+      <span className="form-label small d-block">{t("Destinataires")}</span>
+      <div className="d-flex flex-wrap gap-3 mb-2">{choix.map(([k, l, x]) => (
+        <div className="form-check" key={k}><input className="form-check-input" type="checkbox" id={`e-${k}`} disabled={!x} checked={!!x && cibles.includes(k)}
+          onChange={(e) => setCibles(e.target.checked ? [...cibles, k] : cibles.filter((c) => c !== k))} />
+          <label className="form-check-label small" htmlFor={`e-${k}`}>{l}{x ? ` — ${x.nom}` : ` — ${t("pas encore inscrite")}`}</label></div>))}</div>
+      <div className="row g-2">
+        <div className="col-md-4"><label className="form-label small" htmlFor="e-type">{t("Type")}</label>
+          <select className="form-select form-select-sm" id="e-type" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{proposes.map((x) => <option key={x.code} value={x.code}>{typeCourrier(x.code, x.libelle)}</option>)}</select>
+          {AIDES_COURRIER[f.type] && <div className="form-text">{t(AIDES_COURRIER[f.type])}</div>}</div>
+        <div className="col-md-8"><label className="form-label small" htmlFor="e-objet">{t("Objet")}</label>
+          <input className="form-control form-control-sm" id="e-objet" maxLength={200} value={f.objet} onChange={(e) => setF({ ...f, objet: e.target.value })} /></div>
+        <div className="col-12"><RedactionAssistee id="e-corps" corps={f.corps} onCorps={(corps) => setF((x) => ({ ...x, corps }))} onPret={setPret}
+          contexte={{ expediteur: "etablissement", destinataire, type: f.type, objet: f.objet, date_limite: f.date_limite || null, signature: signer ? [] : [etablissement?.nom] }} /></div>
+        <div className="col-md-4"><label className="form-label small" htmlFor="e-limite">{t("Réponse souhaitée avant le (facultatif)")}</label>
+          <input className="form-control form-control-sm" id="e-limite" type="date" value={f.date_limite || ""} onChange={(e) => setF({ ...f, date_limite: e.target.value })} /></div>
+        <div className="col-md-8"><label className="form-label small" htmlFor="e-piece">{t("Pièce jointe (PDF ou image, 5 Mo)")}</label>
+          <input className="form-control form-control-sm" id="e-piece" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFichier(e.target.files?.[0] || null)} /></div>
+      </div>
+      <div className="form-check mt-3"><input className="form-check-input" type="checkbox" id="e-signer" checked={signer} onChange={(e) => setSigner(e.target.checked)} />
+        <label className="form-check-label small" htmlFor="e-signer">{t("Signer le courrier (signature et cachet du chef d'établissement en service, s'ils ont été importés dans Paramètres → Signature et cachet)")}</label></div>
+      {signer && <BlocSignature id="e-sig" valeur={signature} onChange={setSignature} />}
+      <div className="d-flex gap-2 mt-3">
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: typeCourrier(f.type, types.find((x) => x.code === f.type)?.libelle), expediteur: { nom: etablissement?.nom }, signature: signer ? signature : null },
+          valides.map((c) => d[c].nom))}>{t("Aperçu PDF")}</button>
+        <button className="btn btn-sm btn-primary" disabled={envoi || !pret || !f.objet.trim() || !valides.length || (signer && !(signature.nom?.trim() && signature.qualite?.trim()))} onClick={envoyer}>{envoi ? t("Envoi…") : t("Envoyer")}</button></div>
+      {!pret && <div className="form-text">{t("« Envoyer » devient disponible quand la lettre est rédigée (bouton « Terminer »).")}</div>}
+    </div></div>)
+}
+
+/** Courriers envoyés par l'établissement à ses délégations : suivi de lecture et réponses. */
+function MesCourriersEnvoyes() {
+  const [liste, erreur, recharger] = useDonnees(() => rpc("etab_courriers_envoyes"), [])
+  const [ouvert, setOuvert] = useState(null)
+  if (erreur) return <Alerte>{erreur}</Alerte>
+  if (!liste) return <Chargement />
+  const envoyes = liste.filter((c) => c.statut !== "brouillon")
+  if (!envoyes.length) return <p className="text-muted">{t("Vous n'avez encore écrit à aucune délégation. Ouvrez « Écrire à ma délégation ».")}</p>
+  return envoyes.map((c) => (
+    <div className="card mb-2" key={c.id}><div className="card-body py-2">
+      <div className="d-flex justify-content-between flex-wrap gap-2"><button className="btn btn-link p-0 text-start" onClick={() => setOuvert(ouvert === c.id ? null : c.id)}>{c.reference} — {c.objet}</button>
+        <span className="small text-muted">{typeCourrier(c.type, c.type_libelle)} · {statutCourrier(c.statut)} · {dateHeure(c.envoye_le)} · {c.destinataires.map((d) => `${d.nom} : ${statutCourrier(d.statut)}`).join(" · ")}</span></div>
+      {ouvert === c.id && <div className="mt-2 small">
+        <div style={{ whiteSpace: "pre-wrap" }} className="mb-2">{c.corps}</div>
+        <SignatureAffichee signature={c.signature} />
+        {c.pieces.map((p) => <Piece key={p} chemin={p} />)}
+        {c.destinataires.flatMap((d) => d.reponses.map((r, i) => <div key={`${d.id}-${i}`} className="border rounded p-2 mb-2"><div className="text-muted">{d.nom} · {dateHeure(r.le)} · {r.auteur}</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>{r.texte}</div>{r.pieces.map((p) => <Piece key={p} chemin={p} />)}</div>))}
+        <div className="d-flex gap-2"><button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf(c, c.destinataires.map((d) => d.nom))}>{t("PDF")}</button>
+          {c.statut === "envoye" && <button className="btn btn-sm btn-outline-secondary" onClick={async () => { await rpc("inst_courrier_archiver", { p_courrier: c.id }); recharger() }}>{t("Archiver")}</button>}</div>
+      </div>}
+    </div></div>))
 }

@@ -7,13 +7,13 @@ import { Actualisation, Alerte, Chargement, FicheCode, Squelette, useDonnees, us
 import { Copier } from "../../composants/Copier.jsx"
 import { date, dateHeure } from "../../lib/format.js"
 import { URL_MCP } from "../../lib/retour.js"
-import { AIDES_COURRIER, CATEGORIES_IA, PERMISSIONS, STATUTS_A_EXAMINER, aFaireDepartement, accord, campagneBloquante, libelleJournal, normaliserBrouillon, periode, statutCourrier, suiviLecture, typeCourrier } from "../../lib/institution.js"
+import { AIDES_COURRIER, CATEGORIES_IA, typesPour, PERMISSIONS, STATUTS_A_EXAMINER, aFaireDepartement, accord, campagneBloquante, libelleJournal, normaliserBrouillon, periode, statutCourrier, suiviLecture, typeCourrier } from "../../lib/institution.js"
 import { courrierPdf, fichePdf, synthesePdf } from "../../lib/institutionPdf.js"
 import { useSession } from "../../Session.jsx"
 import { rpc, supabase } from "../../supabase.js"
 import { ChoixLangue, t } from "../../i18n.jsx"
 import { DemandeDelegue } from "./Acces.jsx"
-import { BadgeStatut, HistoriqueFiche, ListeAnomalies, Notifications, Piece, SelecteurCampagne, TableIndicateurs, VueFiche, deposerPiece, nombre, taux, useCampagnes } from "./Composants.jsx"
+import { BadgeStatut, BlocSignature, HistoriqueFiche, ListeAnomalies, Notifications, Piece, SelecteurCampagne, SignatureAffichee, TableIndicateurs, VueFiche, deposerPiece, nombre, taux, useCampagnes } from "./Composants.jsx"
 import { LectureCourrier } from "./Etablissement.jsx"
 import { AccesExceptionnels, CampagnesDelegation } from "./Calendrier.jsx"
 import ResultatsDelegation from "./Resultats.jsx"
@@ -517,9 +517,9 @@ function EditeurSynthese({ membre, regional }) {
 /** Courriers : rédaction, envoi (périmètre vérifié par le serveur), suivi ; courriers reçus de la délégation régionale. */
 function Courriers({ membre, delegation }) {
   const [params] = useSearchParams()
-  const [onglet, setOnglet] = useState(params.get("onglet") === "recus" && delegation.niveau === "departement" ? "recus" : "envoyes")
+  const [onglet, setOnglet] = useState(params.get("onglet") === "recus" ? "recus" : "envoyes")
   const [envoyes, e1, rechargerEnvoyes] = useDonnees(() => rpc("inst_courriers_envoyes"), [])
-  const [recus, e2, rechargerRecus] = useDonnees(() => (delegation.niveau === "departement" ? rpc("inst_courriers_recus") : Promise.resolve([])), [])
+  const [recus, e2, rechargerRecus] = useDonnees(() => rpc("inst_courriers_recus"), [])
   const [ouvert, setOuvert] = useState(null), [info, setInfo] = useState("")
   if (e1 || e2) return <Alerte>{e1 || e2}</Alerte>
   return (
@@ -528,10 +528,11 @@ function Courriers({ membre, delegation }) {
       <ul className="nav nav-tabs mb-3">
         <li className="nav-item"><button className={`nav-link ${onglet === "envoyes" ? "active" : ""}`} onClick={() => setOnglet("envoyes")}>{t("Courriers envoyés")}</button></li>
         {peut(membre, "courriers") && <li className="nav-item"><button className={`nav-link ${onglet === "nouveau" ? "active" : ""}`} onClick={() => setOnglet("nouveau")}>{t("Nouveau courrier")}</button></li>}
-        {delegation.niveau === "departement" && <li className="nav-item"><button className={`nav-link ${onglet === "recus" ? "active" : ""}`} onClick={() => setOnglet("recus")}>{t("Courriers reçus")}</button></li>}
+        <li className="nav-item"><button className={`nav-link ${onglet === "recus" ? "active" : ""}`} onClick={() => setOnglet("recus")}>{t("Courriers reçus")}
+          {recus?.some((c) => !c.lu_le) && <span className="badge text-bg-primary ms-1">{recus.filter((c) => !c.lu_le).length}</span>}</button></li>
       </ul>
       <Alerte type="success" onFermer={() => setInfo("")}>{info}</Alerte>
-      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
+      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} membre={membre} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
       {onglet === "envoyes" && (!envoyes ? <Chargement /> : <>
         {!envoyes.length && <EcranVide texte={delegation.niveau === "departement" ? t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux établissements de votre département, ouvrez « Nouveau courrier ».")
           : t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux délégations départementales de votre région, ouvrez « Nouveau courrier ».")}
@@ -543,39 +544,50 @@ function Courriers({ membre, delegation }) {
               {c.statut !== "brouillon" && ` · ${suiviLecture(c.destinataires)}`}</span></div>
           {ouvert === c.id && <div className="mt-2 small">
             <div style={{ whiteSpace: "pre-wrap" }} className="mb-2">{c.corps}</div>
+            <SignatureAffichee signature={c.signature} />
             {c.pieces.map((p) => <Piece key={p} chemin={p} />)}
             <table className="table table-sm mt-2"><tbody>{c.destinataires.map((d) => <tr key={d.id}><td>{d.nom}</td><td>{statutCourrier(d.statut)}</td><td>{d.lu_le ? dateHeure(d.lu_le) : "—"}</td>
               <td>{d.reponses.map((r, i) => <div key={i}><span className="text-muted">{dateHeure(r.le)} · {r.auteur} :</span> {r.texte} {r.pieces.map((p) => <Piece key={p} chemin={p} />)}</div>)}</td></tr>)}</tbody></table>
             <div className="d-flex gap-2"><button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf(c, c.destinataires.map((d) => d.nom))}>{t("PDF")}</button>
-              {c.statut === "brouillon" && peut(membre, "courriers") && <RedactionCourrier delegation={delegation} brouillon={c} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes() }} compact />}
+              {c.statut === "brouillon" && peut(membre, "courriers") && <RedactionCourrier delegation={delegation} membre={membre} brouillon={c} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes() }} compact />}
               {c.statut === "envoye" && <button className="btn btn-sm btn-outline-secondary" onClick={async () => { await rpc("inst_courrier_archiver", { p_courrier: c.id }); rechargerEnvoyes() }}>{t("Archiver")}</button>}</div>
           </div>}
         </div></div>)}
       </>)}
       {onglet === "recus" && (!recus ? <Chargement /> : <>
-        <p className="small text-muted">{t("Pour écrire à votre délégation régionale, ouvrez l'un de ses courriers ci-dessous et remplissez « Votre réponse ».")}</p>
-        {!recus.length && <EcranVide texte={t("Aucun courrier reçu de la délégation régionale pour le moment. Rien à faire : vous serez prévenu dans « Notifications » à chaque nouveau courrier.")} />}
+        <p className="small text-muted">{delegation.niveau === "departement"
+          ? t("Courriers reçus de votre délégation régionale et des établissements de votre département. Pour écrire à votre délégation régionale, ouvrez « Nouveau courrier » et choisissez « Ma délégation régionale (DRES) ».")
+          : t("Courriers reçus des délégations départementales et des établissements de votre région.")}</p>
+        {!recus.length && <EcranVide texte={delegation.niveau === "departement"
+          ? t("Aucun courrier reçu pour le moment. Rien à faire : vous serez prévenu dans « Notifications » à chaque nouveau courrier.")
+          : t("Aucun courrier reçu des délégations départementales ou des établissements pour le moment. Vous serez prévenu dans « Notifications » à chaque nouveau courrier.")} />}
         <div className="list-group mb-3">{recus.map((c) => <button key={c.destinataire_id} className={`list-group-item list-group-item-action ${ouvert === c.destinataire_id ? "active" : ""}`}
-          onClick={async () => { setOuvert(c.destinataire_id); if (!c.lu_le) { await rpc("inst_courrier_lu", { p_destinataire: c.destinataire_id }); rechargerRecus() } }}>{c.reference} — {c.objet} <span className="small">· {c.expediteur?.nom}</span></button>)}</div>
+          onClick={async () => { setOuvert(c.destinataire_id); if (!c.lu_le) { await rpc("inst_courrier_lu", { p_destinataire: c.destinataire_id }); rechargerRecus() } }}><span className={c.lu_le ? "" : "fw-semibold"}>{c.reference} — {c.objet}</span> <span className="small">· {c.expediteur?.nom}{c.signature ? ` · ${t("signé")}` : ""}</span></button>)}</div>
         {(() => { const c = recus.find((x) => x.destinataire_id === ouvert); return c && <LectureCourrier c={c} dossier={`reponses/${delegation.id}`} recharger={rechargerRecus} peutRepondre={peut(membre, "courriers")} /> })()}
       </>)}
     </>
   )
 }
 
-function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false }) {
+function RedactionCourrier({ delegation, membre, brouillon, onEnvoye, compact = false }) {
   const [types] = useDonnees(() => rpc("inst_courrier_types_lire"), [])
   const [perimetre] = useDonnees(() => rpc("inst_perimetre"), [])
   const [couverture] = useDonnees(() => rpc("inst_courrier_couverture"), [])
+  const regional = delegation.niveau !== "departement"
+  // DDES : écrire aux établissements (descendant) ou à sa DRES (montant, courrier signé)
+  const [montant, setMontant] = useState(!!brouillon?.montant)
   const [f, setF] = useState({ id: brouillon?.id || null, type: brouillon?.type || "rappel", objet: brouillon?.objet || "", corps: brouillon?.corps || "", date_limite: brouillon?.date_limite || "", pieces: brouillon?.pieces || [] })
   const [dest, setDest] = useState([]), [tous, setTous] = useState(false), [fichier, setFichier] = useState(null), [err, setErr] = useState(""), [envoi, setEnvoi] = useState(false)
   const [pret, setPret] = useState(!!brouillon?.corps?.trim())
-  const regional = delegation.niveau !== "departement"
+  const [signature, setSignature] = useState({ nom: [membre?.prenom, membre?.nom].filter(Boolean).join(" "), qualite: membre?.fonction || t("Le Délégué départemental") })
   const possibles = (perimetre || []).filter((x) => (delegation.niveau === "departement" ? x.rattachement === "verifie" : x.actif))
+  const proposes = typesPour(types, montant)
+  useEffect(() => { if (types && !proposes.some((x) => x.code === f.type)) setF((x) => ({ ...x, type: proposes[0]?.code || x.type })) }, [types, montant])  // eslint-disable-line react-hooks/exhaustive-deps
+  const signe = montant && signature.nom?.trim() && signature.qualite?.trim()
   async function sauver() {
     const piece = await deposerPiece(`courriers/${delegation.id}`, fichier)
     const p = { ...f, pieces: piece ? [...f.pieces, piece] : f.pieces }
-    const id = await rpc("inst_courrier_enregistrer", { p: { ...p, date_limite: p.date_limite || null } }); setF({ ...p, id }); setFichier(null); return id
+    const id = await rpc("inst_courrier_enregistrer", { p: { ...p, date_limite: p.date_limite || null, montant } }); setF({ ...p, id }); setFichier(null); return id
   }
   async function action(envoyer) {
     setErr(""); setEnvoi(true)
@@ -585,6 +597,11 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
       enregistre = true
       if (!envoyer) { onEnvoye?.(t("Courrier enregistré sans être envoyé : personne n'a été prévenu. Vous le retrouverez dans « Courriers envoyés » pour l'envoyer plus tard.")); return }
       if (!confirm(t("Un courrier envoyé ne peut plus être modifié. Envoyer maintenant ?"))) return
+      if (montant) {
+        const r = await rpc("inst_courrier_envoyer_dres", { p_courrier: id, p_signature: signature })
+        onEnvoye?.(t("Courrier signé envoyé à {v0} (réf. {v1}).", { v0: r?.destinataire || t("votre délégation régionale"), v1: r?.reference || "" }))
+        return
+      }
       const r = await rpc("inst_courrier_envoyer", { p_courrier: id, p_destinataires: tous ? null : dest, p_tous: tous })
       onEnvoye?.(accord(r?.destinataires ?? 0, "Courrier envoyé (réf. {v1}) : {v0} destinataire prévenu dans son espace NexIA School.", "Courrier envoyé (réf. {v1}) : {v0} destinataires prévenus dans leur espace NexIA School.", { v1: r?.reference || "" }))
     } catch (x) {
@@ -594,21 +611,35 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
   return (
     <div className={compact ? "w-100 mt-2" : "card"}><div className={compact ? "" : "card-body"}>
       <Alerte>{err}</Alerte>
+      {!regional && <div className="mb-3" role="radiogroup" aria-label={t("Écrire à")}>
+        <span className="form-label small d-block">{t("Écrire à")}</span>
+        <div className="btn-group btn-group-sm" role="group">
+          <input type="radio" className="btn-check" name={`cible-${f.id || "n"}`} id={`cible-bas-${f.id || "n"}`} checked={!montant} disabled={!!f.id} onChange={() => setMontant(false)} />
+          <label className="btn btn-outline-primary" htmlFor={`cible-bas-${f.id || "n"}`}>{t("Établissements de mon département")}</label>
+          <input type="radio" className="btn-check" name={`cible-${f.id || "n"}`} id={`cible-dres-${f.id || "n"}`} checked={montant} disabled={!!f.id} onChange={() => setMontant(true)} />
+          <label className="btn btn-outline-primary" htmlFor={`cible-dres-${f.id || "n"}`}>{t("Ma délégation régionale (DRES)")}</label>
+        </div>
+        {montant && <div className="form-text">{t("Le courrier est adressé à la DRES de votre région ({v0}) et part signé : indiquez le nom et la qualité du signataire.", { v0: delegation.region || "" })}</div>}
+      </div>}
       <div className="row g-2">
         <div className="col-md-4"><label className="form-label small" htmlFor="c-type">{t("Type")}</label>
-          <select className="form-select form-select-sm" id="c-type" aria-describedby="c-type-aide" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{(types || []).map((x) => <option key={x.code} value={x.code}>{typeCourrier(x.code, x.libelle)}</option>)}</select>
+          <select className="form-select form-select-sm" id="c-type" aria-describedby="c-type-aide" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>{proposes.map((x) => <option key={x.code} value={x.code}>{typeCourrier(x.code, x.libelle)}</option>)}</select>
           {AIDES_COURRIER[f.type] && <div className="form-text" id="c-type-aide">{t(AIDES_COURRIER[f.type])}</div>}</div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-objet">{t("Objet")}</label>
           <input className="form-control form-control-sm" id="c-objet" maxLength={200} value={f.objet} onChange={(e) => setF({ ...f, objet: e.target.value })} /></div>
         <div className="col-12"><RedactionAssistee id="c-corps" corps={f.corps} onCorps={(corps) => setF((x) => ({ ...x, corps }))} onPret={setPret}
-          contexte={{ expediteur: regional ? "dres" : "ddes", destinataire: regional ? "ddes" : "etablissement", type: f.type, objet: f.objet, date_limite: f.date_limite || null, signature: [delegation.nom] }} /></div>
-        <div className="col-md-4"><label className="form-label small" htmlFor="c-limite">{t("Date limite de réponse (facultative)")}</label>
+          contexte={{ expediteur: regional ? "dres" : "ddes", destinataire: montant ? "dres" : regional ? "ddes" : "etablissement", type: f.type, objet: f.objet, date_limite: f.date_limite || null,
+            signature: montant ? [] : [delegation.nom] }} /></div>
+        <div className="col-md-4"><label className="form-label small" htmlFor="c-limite">{montant ? t("Réponse souhaitée avant le (facultatif)") : t("Date limite de réponse (facultative)")}</label>
           <input className="form-control form-control-sm" id="c-limite" type="date" value={f.date_limite || ""} onChange={(e) => setF({ ...f, date_limite: e.target.value })} /></div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-piece">{t("Pièce jointe (PDF ou image, 5 Mo)")}</label>
           <input className="form-control form-control-sm" id="c-piece" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFichier(e.target.files?.[0] || null)} />
           {f.pieces.length > 0 && <div className="small">{f.pieces.map((p) => <Piece key={p} chemin={p} />)}</div>}</div>
       </div>
-      <div className="mt-3"><span className="form-label small d-block">{t("Destinataires")}</span>
+      {montant ? <>
+        <div className="mt-3 small"><span className="form-label small d-block">{t("Destinataire")}</span>{t("La délégation régionale de votre région ({v0}).", { v0: delegation.region || "" })}</div>
+        <BlocSignature id="c-sig" valeur={signature} onChange={setSignature} obligatoire titre={t("Signature du courrier (obligatoire)")} />
+      </> : <div className="mt-3"><span className="form-label small d-block">{t("Destinataires")}</span>
         <div className="form-check"><input className="form-check-input" type="checkbox" id="c-tous" checked={tous} onChange={(e) => setTous(e.target.checked)} />
           <label className="form-check-label small" htmlFor="c-tous">{!regional ? (couverture ? accord(couverture.destinataires, "Tous les établissements de mon département ({v0} confirmé)", "Tous les établissements de mon département ({v0} confirmés)") : t("Tous les établissements de mon département"))
             : couverture ? t("Toutes les délégations de ma région ({v0} inscrites sur {v1} départements)", { v0: couverture.destinataires, v1: couverture.departements }) : t("Toutes les délégations départementales de ma région")}</label></div>
@@ -618,11 +649,12 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
           <div className="form-check" key={x.id}><input className="form-check-input" type="checkbox" id={`d-${x.id}`} checked={dest.includes(x.id)} onChange={(e) => setDest(e.target.checked ? [...dest, x.id] : dest.filter((i) => i !== x.id))} />
             <label className="form-check-label small" htmlFor={`d-${x.id}`}>{x.nom}{x.departement ? ` (${x.departement})` : ""}</label></div>))}
           {!possibles.length && <span className="small text-muted">{t("Aucun destinataire possible pour le moment.")}</span>}</div>}
-      </div>
+      </div>}
       <div className="d-flex gap-2 mt-3"><button className="btn btn-sm btn-outline-primary" disabled={envoi} onClick={() => action(false)}>{t("Enregistrer sans envoyer")}</button>
-        <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: typeCourrier(f.type, (types || []).find((x) => x.code === f.type)?.libelle), expediteur: { nom: delegation.nom } })}>{t("Aperçu PDF")}</button>
-        <button className="btn btn-sm btn-primary" disabled={envoi || !pret || !f.objet.trim() || (!tous && !dest.length)} onClick={() => action(true)}>{t("Envoyer")}</button></div>
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: typeCourrier(f.type, (types || []).find((x) => x.code === f.type)?.libelle), expediteur: { nom: delegation.nom }, signature: montant ? signature : null }, montant ? [t("Délégation régionale")] : [])}>{t("Aperçu PDF")}</button>
+        <button className="btn btn-sm btn-primary" disabled={envoi || !pret || !f.objet.trim() || (montant ? !signe : (!tous && !dest.length))} onClick={() => action(true)}>{montant ? t("Signer et envoyer à la DRES") : t("Envoyer")}</button></div>
       {!pret && <div className="form-text">{t("« Envoyer » devient disponible quand la lettre est rédigée (bouton « Terminer »).")}</div>}
+      {pret && montant && !signe && <div className="form-text">{t("Indiquez le nom et la qualité du signataire pour envoyer le courrier.")}</div>}
     </div></div>
   )
 }
