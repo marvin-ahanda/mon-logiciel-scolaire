@@ -207,12 +207,12 @@ function Etablissements({ membre }) {
       <h1 className="h4">{t("Établissements de mon département")}</h1>
       <p className="small text-muted">{t("Les établissements qui disent appartenir à votre département apparaissent ici. Confirmez-les pour recevoir leurs fiches ; refusez ceux qui ne relèvent pas de vous.")}</p>
       <Alerte>{err}</Alerte>
-      <table className="table table-sm align-middle"><thead><tr><th>{t("Établissement")}</th><th>{t("Ville")}</th><th>{t("Appartenance")}</th><th /></tr></thead>
+      <div className="table-responsive"><table className="table table-sm align-middle"><thead><tr><th>{t("Établissement")}</th><th>{t("Ville")}</th><th>{t("Appartenance")}</th><th /></tr></thead>
         <tbody>{liste.map((e) => (
           <tr key={e.id}><td>{e.nom}</td><td>{e.ville}</td><td>{e.rattachement === "verifie" ? <span className="text-success">{t("confirmé")}</span> : <span className="text-warning">{t("à confirmer")}</span>}</td>
             <td className="text-end">{e.rattachement === "declare" && peut(membre, "examen") && <>
               <button className="btn btn-sm btn-success me-1" onClick={() => verifier(e.id, true)}>{t("Confirmer")}</button>
-              <button className="btn btn-sm btn-outline-danger" onClick={() => verifier(e.id, false)}>{t("Refuser")}</button></>}</td></tr>))}</tbody></table>
+              <button className="btn btn-sm btn-outline-danger" onClick={() => verifier(e.id, false)}>{t("Refuser")}</button></>}</td></tr>))}</tbody></table></div>
       {!liste.length && <p className="text-muted">{t("Aucun établissement ne s'est encore déclaré dans votre département. Rien à faire : vous serez prévenu dans « Notifications » à chaque nouvelle demande.")}</p>}
     </>
   )
@@ -464,7 +464,9 @@ function EditeurSynthese({ membre, regional }) {
     <>
       <Link className="small" to="/institution/synthese">← {regional ? t("Ma synthèse régionale") : t("Ma synthèse départementale")}</Link>
       <div className="d-flex justify-content-between flex-wrap gap-2 mt-1"><h1 className="h4">{f.niveau === "region" ? t("Synthèse régionale") : t("Synthèse départementale")} — {periode(f.periode)} {f.exercice}</h1>
-        <div className="d-flex gap-2"><BadgeStatut statut={f.statut} />
+        <div className="d-flex flex-wrap gap-2 align-items-start"><BadgeStatut statut={f.statut} />
+          {modifiable && <button className="btn btn-sm btn-primary" onClick={publier} disabled={!!bloquante} aria-describedby={bloquante ? "blocage-publication" : undefined}
+            title={bloquante ? t("Publication impossible : la campagne est fermée.") : undefined}>{t("Publier")}</button>}
           {(modifiable || pub) && <button className="btn btn-sm btn-outline-secondary" onClick={() => synthesePdf({ fiche: f, donnees: modifiable ? b : pub.donnees, indicateurs: modifiable ? { ...conso, attendus: conso?.attendus } : pub.indicateurs, version: modifiable ? null : pub.version, publieLe: pub?.publie_le, publiePar: pub?.publie_par })}>{modifiable ? t("Aperçu PDF") : t("PDF")}</button>}</div></div>
       {bloquante && <BlocagePublication campagne={bloquante} niveau={f.niveau} />}
       <Alerte>{err}</Alerte><Alerte type="success">{info}</Alerte>
