@@ -427,7 +427,7 @@ function BlocagePublication({ campagne: c, niveau }) {
       <p className="mb-1">{t("Votre travail est conservé : vous pouvez continuer à modifier et enregistrer vos textes.")}</p>
       {niveau === "region"
         ? <p className="mb-0">{t("Pour publier, fixez une campagne ouverte pour cette période.")} <Link to="/institution/campagnes?pour=region">{t("Fixer le calendrier de ma synthèse")}</Link></p>
-        : <p className="mb-0">{t("Pour publier, demandez à votre délégation régionale de fixer une campagne ouverte pour cette période.")} <Link to="/institution/courriers?onglet=recus">{t("Écrire à la délégation régionale")}</Link></p>}
+        : <p className="mb-0">{t("Pour publier, demandez à votre délégation régionale de fixer une campagne ouverte pour cette période.")} <Link to="/institution/courriers?onglet=dres">{t("Écrire à la délégation régionale")}</Link></p>}
     </div>
   )
 }
@@ -517,7 +517,8 @@ function EditeurSynthese({ membre, regional }) {
 /** Courriers : rédaction, envoi (périmètre vérifié par le serveur), suivi ; courriers reçus de la délégation régionale. */
 function Courriers({ membre, delegation }) {
   const [params] = useSearchParams()
-  const [onglet, setOnglet] = useState(params.get("onglet") === "recus" ? "recus" : "envoyes")
+  const versDres = params.get("onglet") === "dres" && delegation.niveau === "departement" && peut(membre, "courriers")
+  const [onglet, setOnglet] = useState(params.get("onglet") === "recus" ? "recus" : versDres ? "nouveau" : "envoyes")
   const [envoyes, e1, rechargerEnvoyes] = useDonnees(() => rpc("inst_courriers_envoyes"), [])
   const [recus, e2, rechargerRecus] = useDonnees(() => rpc("inst_courriers_recus"), [])
   const [ouvert, setOuvert] = useState(null), [info, setInfo] = useState("")
@@ -532,7 +533,7 @@ function Courriers({ membre, delegation }) {
           {recus?.some((c) => !c.lu_le) && <span className="badge text-bg-primary ms-1">{recus.filter((c) => !c.lu_le).length}</span>}</button></li>
       </ul>
       <Alerte type="success" onFermer={() => setInfo("")}>{info}</Alerte>
-      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} membre={membre} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
+      {onglet === "nouveau" && <RedactionCourrier delegation={delegation} membre={membre} versDres={versDres} onEnvoye={(m) => { setInfo(m); rechargerEnvoyes(); setOnglet("envoyes") }} />}
       {onglet === "envoyes" && (!envoyes ? <Chargement /> : <>
         {!envoyes.length && <EcranVide texte={delegation.niveau === "departement" ? t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux établissements de votre département, ouvrez « Nouveau courrier ».")
           : t("Vous n'avez encore envoyé aucun courrier. Pour écrire aux délégations départementales de votre région, ouvrez « Nouveau courrier ».")}
@@ -569,13 +570,13 @@ function Courriers({ membre, delegation }) {
   )
 }
 
-function RedactionCourrier({ delegation, membre, brouillon, onEnvoye, compact = false }) {
+function RedactionCourrier({ delegation, membre, brouillon, versDres = false, onEnvoye, compact = false }) {
   const [types] = useDonnees(() => rpc("inst_courrier_types_lire"), [])
   const [perimetre] = useDonnees(() => rpc("inst_perimetre"), [])
   const [couverture] = useDonnees(() => rpc("inst_courrier_couverture"), [])
   const regional = delegation.niveau !== "departement"
   // DDES : écrire aux établissements (descendant) ou à sa DRES (montant, courrier signé)
-  const [montant, setMontant] = useState(!!brouillon?.montant)
+  const [montant, setMontant] = useState(brouillon ? !!brouillon.montant : versDres)
   const [f, setF] = useState({ id: brouillon?.id || null, type: brouillon?.type || "rappel", objet: brouillon?.objet || "", corps: brouillon?.corps || "", date_limite: brouillon?.date_limite || "", pieces: brouillon?.pieces || [] })
   const [dest, setDest] = useState([]), [tous, setTous] = useState(false), [fichier, setFichier] = useState(null), [err, setErr] = useState(""), [envoi, setEnvoi] = useState(false)
   const [pret, setPret] = useState(!!brouillon?.corps?.trim())
