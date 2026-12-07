@@ -21,6 +21,7 @@ import { dateDuJour } from "../../lib/periodeDelegation.js"
 import { PeriodeDelegation, usePeriode } from "./Periode.jsx"
 import BandeauRetraitRegionales from "../../composants/BandeauRetraitRegionales.jsx"
 import { peutRediger, redigerRubrique } from "../../lib/redactionSynthese.js"
+import RedactionAssistee from "../../composants/RedactionAssistee.jsx"
 
 const peut = (membre, p) => membre?.permissions?.includes(p)
 const ADRESSE_CONNEXION = typeof window === "undefined" ? "" : `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/institution/connexion`
@@ -568,6 +569,8 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
   const [couverture] = useDonnees(() => rpc("inst_courrier_couverture"), [])
   const [f, setF] = useState({ id: brouillon?.id || null, type: brouillon?.type || "rappel", objet: brouillon?.objet || "", corps: brouillon?.corps || "", date_limite: brouillon?.date_limite || "", pieces: brouillon?.pieces || [] })
   const [dest, setDest] = useState([]), [tous, setTous] = useState(false), [fichier, setFichier] = useState(null), [err, setErr] = useState(""), [envoi, setEnvoi] = useState(false)
+  const [pret, setPret] = useState(!!brouillon?.corps?.trim())
+  const regional = delegation.niveau !== "departement"
   const possibles = (perimetre || []).filter((x) => (delegation.niveau === "departement" ? x.rattachement === "verifie" : x.actif))
   async function sauver() {
     const piece = await deposerPiece(`courriers/${delegation.id}`, fichier)
@@ -588,7 +591,6 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
       setErr(enregistre && envoyer ? t("Le courrier est enregistré, mais il n'a pas été envoyé : {v0}", { v0: x.message }) : x.message)
     } finally { setEnvoi(false) }
   }
-  const regional = delegation.niveau !== "departement"
   return (
     <div className={compact ? "w-100 mt-2" : "card"}><div className={compact ? "" : "card-body"}>
       <Alerte>{err}</Alerte>
@@ -598,8 +600,8 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
           {AIDES_COURRIER[f.type] && <div className="form-text" id="c-type-aide">{t(AIDES_COURRIER[f.type])}</div>}</div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-objet">{t("Objet")}</label>
           <input className="form-control form-control-sm" id="c-objet" maxLength={200} value={f.objet} onChange={(e) => setF({ ...f, objet: e.target.value })} /></div>
-        <div className="col-12"><label className="form-label small" htmlFor="c-corps">{t("Corps du courrier")}</label>
-          <textarea className="form-control" id="c-corps" rows={8} maxLength={10000} value={f.corps} onChange={(e) => setF({ ...f, corps: e.target.value })} /></div>
+        <div className="col-12"><RedactionAssistee id="c-corps" corps={f.corps} onCorps={(corps) => setF((x) => ({ ...x, corps }))} onPret={setPret}
+          contexte={{ expediteur: regional ? "dres" : "ddes", destinataire: regional ? "ddes" : "etablissement", type: f.type, objet: f.objet, date_limite: f.date_limite || null, signature: [delegation.nom] }} /></div>
         <div className="col-md-4"><label className="form-label small" htmlFor="c-limite">{t("Date limite de réponse (facultative)")}</label>
           <input className="form-control form-control-sm" id="c-limite" type="date" value={f.date_limite || ""} onChange={(e) => setF({ ...f, date_limite: e.target.value })} /></div>
         <div className="col-md-8"><label className="form-label small" htmlFor="c-piece">{t("Pièce jointe (PDF ou image, 5 Mo)")}</label>
@@ -619,7 +621,8 @@ function RedactionCourrier({ delegation, brouillon, onEnvoye, compact = false })
       </div>
       <div className="d-flex gap-2 mt-3"><button className="btn btn-sm btn-outline-primary" disabled={envoi} onClick={() => action(false)}>{t("Enregistrer sans envoyer")}</button>
         <button className="btn btn-sm btn-outline-secondary" onClick={() => courrierPdf({ ...f, type_libelle: typeCourrier(f.type, (types || []).find((x) => x.code === f.type)?.libelle), expediteur: { nom: delegation.nom } })}>{t("Aperçu PDF")}</button>
-        <button className="btn btn-sm btn-primary" disabled={envoi || !f.objet.trim() || (!tous && !dest.length)} onClick={() => action(true)}>{t("Envoyer")}</button></div>
+        <button className="btn btn-sm btn-primary" disabled={envoi || !pret || !f.objet.trim() || (!tous && !dest.length)} onClick={() => action(true)}>{t("Envoyer")}</button></div>
+      {!pret && <div className="form-text">{t("« Envoyer » devient disponible quand la lettre est rédigée (bouton « Terminer »).")}</div>}
     </div></div>
   )
 }

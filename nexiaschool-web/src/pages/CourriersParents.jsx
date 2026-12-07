@@ -10,6 +10,7 @@ import { useSession } from "../Session.jsx"
 import { rpc, supabase, toutCharger, verifier } from "../supabase.js"
 import { signaturesEnService } from "../lib/signatures.js"
 import { t } from "../i18n.jsx"
+import RedactionAssistee from "../composants/RedactionAssistee.jsx"
 
 export const SUJETS = { reunion: "Réunion", fermeture: "Fermeture", evenement: "Évènement", discipline: "Mesure disciplinaire", convocation: "Convocation",
   pedagogie: "Information pédagogique", rappel: "Rappel", decision: "Décision", general: "Communication générale" }
@@ -57,6 +58,7 @@ function Nouveau({ onEnvoye, onErreur }) {
     return { classes: structurees, cycles: cyclesDe(structurees), sections, modeles, eleves }
   }, [exercice?.id])
   const [f, setF] = useState({ sujet: "general", objet: "", corps: "", confirmation_lecture: false, programme_le: "", description_cible: "" })
+  const [pret, setPret] = useState(false), [versionModele, setVersionModele] = useState(0)
   const [ciblage, setCiblage] = useState(CIBLAGE_VIDE)
   const [piece, setPiece] = useState(null)                  // { id, nom }
   const [apercu, setApercu] = useState(null), [nombreConfirme, setNombreConfirme] = useState(""), [enCours, setEnCours] = useState(false)
@@ -103,12 +105,14 @@ function Nouveau({ onEnvoye, onErreur }) {
               <select className="form-select form-select-sm" value={f.sujet} onChange={(e) => setF({ ...f, sujet: e.target.value })}>
                 {Object.entries(SUJETS).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></div>
             <div className="col-sm-6"><label className="form-label small mb-1">{t("Partir d'un modèle")}</label>
-              <select className="form-select form-select-sm" value="" onChange={(e) => { const m = ref.modeles.find((x) => x.id === e.target.value); if (m) setF({ ...f, sujet: m.sujet, objet: m.objet, corps: m.corps }) }}>
+              <select className="form-select form-select-sm" value="" onChange={(e) => { const m = ref.modeles.find((x) => x.id === e.target.value); if (m) { setF({ ...f, sujet: m.sujet, objet: m.objet, corps: m.corps }); setVersionModele((v) => v + 1) } }}>
                 <option value="">{ref.modeles.length ? t("Choisir un modèle…") : t("Aucun modèle")}</option>{ref.modeles.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}</select></div>
           </div>
           <input className="form-control mb-2" required minLength={3} maxLength={200} placeholder={t("Objet")} aria-label={t("Objet")} value={f.objet} onChange={(e) => setF({ ...f, objet: e.target.value })} />
-          <textarea className="form-control mb-1" required minLength={10} maxLength={8000} rows={9} placeholder={t("Texte du courrier")} aria-label={t("Texte du courrier")} value={f.corps} onChange={(e) => setF({ ...f, corps: e.target.value })} />
-          <p className="small text-muted mb-2">{t("Variables : {v0}", { v0: VARIABLES.map((v) => `{${v}}`).join(" ") })}</p>
+          <RedactionAssistee key={versionModele} id="ca-corps" maxLength={8000} corps={f.corps} onCorps={(corps) => setF((x) => ({ ...x, corps }))} onPret={setPret}
+            contexte={{ expediteur: "ecole", destinataire: "parents", type: f.sujet, objet: f.objet,
+              signature: signer && (signatures?.signature || signatures?.cachet) ? [] : [etablissement?.nom_chef, t("Le Chef d'établissement")] }} />
+          <p className="small text-muted mb-2 mt-1">{t("Variables : {v0}", { v0: VARIABLES.map((v) => `{${v}}`).join(" ") })}</p>
           <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
             <label className="btn btn-sm btn-outline-secondary mb-0">{t("Joindre un PDF (2 Mo au plus)")}<input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => joindre(e.target.files[0])} /></label>
             {piece && <span className="small">📎 {piece.nom} <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setPiece(null)}>{t("Retirer")}</button></span>}
@@ -174,7 +178,7 @@ function Nouveau({ onEnvoye, onErreur }) {
           <label className="form-label small fw-semibold" htmlFor="ca-nombre">{t("Pour éviter un envoi au mauvais groupe, saisissez le nombre de destinataires ({v0}) :", { v0: apercu.nombre })}</label>
           <div className="d-flex flex-wrap gap-2 align-items-center">
             <input id="ca-nombre" className="form-control form-control-sm" style={{ maxWidth: 120 }} inputMode="numeric" value={nombreConfirme} onChange={(e) => setNombreConfirme(e.target.value)} />
-            <button type="submit" className="btn btn-success" disabled={enCours || nombreConfirme.trim() !== String(apercu.nombre) || !f.objet.trim() || f.corps.trim().length < 10}>
+            <button type="submit" className="btn btn-success" disabled={enCours || !pret || nombreConfirme.trim() !== String(apercu.nombre) || !f.objet.trim() || f.corps.trim().length < 10}>
               {f.programme_le ? t("Programmer l'envoi") : t("Envoyer maintenant")}</button>
           </div>
         </div></div>)}
