@@ -166,3 +166,39 @@ export function libelleJournal(action, objet, regional = false) {
   if (l) return t(l)
   return t(/^consultation/i.test(action || "") ? "Consultation d'une page" : "Autre opération dans votre espace")
 }
+
+/**
+ * Campagne qui empêche d'avance la publication d'une fiche ou d'une synthèse (null si la publication reste possible).
+ * Une campagne fermée bloque, sauf pour une synthèse jamais publiée quand une campagne locale ouverte de la même période
+ * et du même type existe : le serveur l'y rattache au moment de publier (migration 0078).
+ */
+export function campagneBloquante(fiche, campagnes = []) {
+  const c = fiche?.campagne
+  if (!c || c.ouvert || c.type === "regionale") return null
+  if (fiche.niveau !== "etablissement" && !fiche.version) {
+    const type = c.type || "pedagogique"
+    if ((campagnes || []).some((x) => x.id !== c.id && x.ouvert && !x.nationale && x.exercice === fiche.exercice && x.periode === fiche.periode && (x.type || "pedagogique") === type)) return null
+  }
+  return c
+}
+
+/** Statuts d'une fiche reçue qui attend l'examen de la délégation (filtre « À examiner »). */
+export const STATUTS_A_EXAMINER = ["publiee", "republiee", "corrigee", "en_examen"]
+
+/**
+ * Encadré « À faire maintenant » du tableau de bord d'une DDES, dans l'ordre : établissements à confirmer, fiches
+ * à examiner, établissements en retard, synthèse départementale non envoyée. Liste vide : tout est à jour.
+ * d : résultat de inst_tableau_departement ; syntheses : résultat de inst_syntheses ; p : période de travail.
+ */
+export function aFaireDepartement(d, syntheses, p) {
+  const lignes = d?.etablissements || [], verifies = lignes.filter((e) => e.rattachement === "verifie")
+  const taches = [
+    { cle: "confirmer", n: lignes.filter((e) => e.rattachement === "declare").length, lien: "/institution/etablissements" },
+    { cle: "examiner", n: verifies.filter((e) => STATUTS_A_EXAMINER.includes(e.statut)).length, lien: "/institution/fiches?statut=a_examiner" },
+    { cle: "retards", n: verifies.filter((e) => e.statut === "non_publiee" && e.en_retard).length, lien: "/institution/retards" },
+  ].filter((x) => x.n > 0)
+  const s = p && (syntheses || []).find((c) => c.exercice === p.exercice && c.periode === p.periode && c.type !== "regionale" && c.ouvert)
+  if (s && !["publiee", "en_examen", "republiee", "examinee", "archivee"].includes(s.fiche?.statut))
+    taches.push({ cle: "synthese", n: 1, lien: s.fiche ? `/institution/synthese/${s.fiche.id}` : "/institution/synthese" })
+  return taches
+}

@@ -404,4 +404,5 @@ reset role;
 \ir scenario_ia_delegations_fiches.sql
 \ir scenario_collaborateurs_code.sql
 \ir scenario_console_comptes.sql
+\ir scenario_synthese_campagne_locale.sql
 \echo SCÉNARIO TERMINÉ
