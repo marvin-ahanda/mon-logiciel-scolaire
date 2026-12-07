@@ -1,0 +1,44 @@
+/* Carrousel coverflow (components/ui/coverflow-carousel.jsx). Couleurs reprises des variables de la page d'accueil quand elles existent. */
+.cf { width: 100%; --cf-encre: var(--ac-encre, #0b1220); --cf-doux: var(--ac-doux, #6b7280); --cf-trait: var(--ac-trait, #e5e7eb); }
+.cf-scene { position: relative; }
+/* marge verticale : les ombres ne sont pas coupées par overflow */
+.cf-cadre { overflow: hidden; padding: 40px 0; outline: none; cursor: grab; border-radius: 24px;
+  /* bords en fondu : les cartes lointaines disparaissent au lieu d'être coupées net */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.cf-cadre:active { cursor: grabbing; }
+.cf-cadre:focus-visible { box-shadow: 0 0 0 2px var(--ac-accent, #2563eb); }
+.cf-piste { position: relative; user-select: none; -webkit-user-select: none; }
+.cf-carte { position: absolute; left: 50%; top: 0; aspect-ratio: 1; overflow: hidden; border-radius: 22px; background: #eef0f3; will-change: transform; transform: translateX(-50%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 24px 48px -18px rgba(15, 23, 42, .35); }
+.cf-carte img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.cf-fleche { position: absolute; top: 50%; z-index: 200; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 999px; border: 1px solid var(--cf-trait); background: rgba(255, 255, 255, .85); color: var(--cf-encre); cursor: pointer;
+  backdrop-filter: blur(8px); transition: background .2s; }
+.cf-fleche:hover { background: #fff; }
+.cf-fleche svg { width: 20px; height: 20px; }
+.cf-fleche-g { left: 8px; } .cf-fleche-d { right: 8px; }
+.cf-legende { margin: 4px auto 0; max-width: 560px; padding: 0 16px; text-align: center; min-height: 92px; animation: cf-apparait .35s ease both; }
+.cf-legende-titre { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.03em; color: var(--cf-encre); }
+.cf-legende-sous { margin: 8px 0 0; font-size: .98rem; line-height: 1.6; color: var(--ac-texte, #4b5563); }
+.cf-meta { margin: 20px auto 0; max-width: 260px; font-size: .85rem; }
+.cf-meta div { display: flex; justify-content: space-between; padding: 5px 0; }
+.cf-meta dt { color: var(--cf-doux); } .cf-meta dd { margin: 0; font-weight: 500; color: var(--cf-encre); }
+.cf-points { margin-top: 24px; display: flex; justify-content: center; gap: 8px; }
+.cf-point { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--cf-encre); opacity: .3; cursor: pointer; transition: opacity .2s; }
+.cf-point.actif { opacity: 1; }
+.cf-groupes { margin: 22px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 16px; }
+.cf-groupe { display: inline-flex; align-items: center; gap: 10px; padding: 7px 16px 7px 7px; border-radius: 999px; border: 1px solid var(--cf-trait);
+  background: #fff; color: var(--ac-texte, #4b5563); font: inherit; font-size: .92rem; font-weight: 500; letter-spacing: -.01em; cursor: pointer; transition: all .2s; }
+.cf-groupe:hover { color: var(--cf-encre); }
+.cf-groupe-num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: #f1f2f4; font-size: .8rem; font-weight: 600; color: var(--cf-encre); }
+.cf-groupe.actif { background: var(--cf-encre); border-color: var(--cf-encre); color: #fff; }
+.cf-groupe.actif .cf-groupe-num { background: #fff; }
+@keyframes cf-apparait { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* téléphone : la légende porte déjà le titre, la pagination ne garde que les numéros */
+@media (max-width: 640px) {
+  .cf-fleche { display: none; }
+  .cf-groupe { padding: 4px; gap: 0; font-size: 0; }
+  .cf-groupe-num { width: 34px; height: 34px; font-size: .9rem; }
+  .cf-cadre { -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .cf-legende { animation: none; } }

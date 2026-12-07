@@ -6315,3 +6315,25 @@ Object.assign(EN, {
   "Écrivez à votre délégation départementale, à votre délégation régionale, ou aux deux. Le courrier arrive dans leur espace NexIA School ; leurs réponses s'affichent dans « Mes courriers envoyés ».": "Write to your divisional delegation, your regional delegation, or both. The letter reaches their NexIA School space; their replies appear in “My sent letters”.",
   "Nom du signataire": "Signatory's name",
 })
+
+// Carrousels de la page d'accueil (components/ui/coverflow-carousel.jsx)
+Object.assign(EN, {
+  "carrousel": "carousel",
+  "diapositive": "slide",
+  "{v0} sur {v1}": "{v0} of {v1}",
+  "Diapositive précédente": "Previous slide",
+  "Diapositive suivante": "Next slide",
+  "Aller à la diapositive {v0}": "Go to slide {v0}",
+  "Bulletin trimestriel avec la moyenne et le rang calculés": "Term report card with the average and rank calculated",
+  "Classement d'une classe calculé automatiquement": "Class ranking calculated automatically",
+  "Taux de réussite de la classe par notion, dans SmartEval": "Class success rate per topic, in SmartEval",
+  "Élèves ayant des notions non acquises avant le devoir": "Students with topics not yet mastered before the test",
+  "Modules réunis : notes, discipline, finances, parents, courrier, emplois du temps": "All modules together: marks, discipline, finances, parents, mail, timetables",
+  "Appel du jour saisi sur téléphone, hors ligne": "Daily roll call taken on a phone, offline",
+  "Création de l'espace de l'établissement avec un compte Google": "Creating the school's space with a Google account",
+  "Deux minutes pour ouvrir l'espace, sans installation": "Two minutes to open the space, no installation",
+  "Fichier Excel des élèves, avec une case vide": "Students' Excel file, with an empty cell",
+  "Compte rendu d'import : élèves, classes, matières et personnel importés": "Import report: students, classes, subjects and staff imported",
+  "Codes d'accès personnels du personnel": "Staff members' personal access codes",
+  "Écran « Mes classes » d'un enseignant : notes, appel, bulletins": "A teacher's “My classes” screen: marks, roll call, report cards",
+})

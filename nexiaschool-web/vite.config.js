@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite"
 import react from "@vitejs/plugin-react"
 
@@ -42,5 +43,7 @@ function serviceWorker() {
 export default defineConfig({
   base: BASE,
   plugins: [react(), serviceWorker()],
+  // « @/ » désigne src/ (chemins des composants ui : @/components/ui/…, @/lib/utils.js)
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: { sourcemap: false, chunkSizeWarningLimit: 900 },
 })

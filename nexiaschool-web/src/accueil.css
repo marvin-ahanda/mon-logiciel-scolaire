@@ -105,6 +105,7 @@
 .ac-bloc-icone { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: var(--ac-encre);
   background: linear-gradient(135deg, #dbeafe, #fde7d3); }
 .ac-bloc-icone svg { width: 21px; height: 21px; }
+.ac-carrousel { margin-top: 28px; }
 .ac-etape-tete { display: flex; align-items: center; justify-content: space-between; }
 .ac-etape-num { font-size: 3rem; font-weight: 600; letter-spacing: -.06em; line-height: 1; color: transparent;
   -webkit-text-stroke: 1.2px #cbd5e1; }

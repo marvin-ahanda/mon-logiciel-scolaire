@@ -1,4 +1,4 @@
-// Page d'accueil publique de NexIA School : brève, épurée, sans photos ni illustrations génériques. Blocs, dans l'ordre où un
+// Page d'accueil publique de NexIA School : brève, épurée, sans photos ni illustrations génériques (les carrousels montrent des maquettes de l'application). Blocs, dans l'ordre où un
 // visiteur décide : accroche → fonctionnalités → démonstration → démarrage en 3 étapes → SmartEval enseignants → tarifs → FAQ.
 // Style : cartes blanches sur fond gris clair, typographie Inter serrée, boutons noirs en pilule, apparitions discrètes au défilement.
 import { useEffect, useRef, useState } from "react"
@@ -8,6 +8,7 @@ import { ChoixLangue, t } from "../i18n.jsx"
 import { EDITEUR } from "../lib/editeur.js"
 import { FAQ_ACCUEIL, OFFRES } from "../lib/seo-pages.js"
 import { connexionGoogle, rpc } from "../supabase.js"
+import { CoverflowCarousel } from "@/components/ui/coverflow-carousel.jsx"
 import "../accueil.css"
 
 const MEDIA = `${import.meta.env.BASE_URL}media/`
@@ -77,16 +78,26 @@ function Demo() {
 const POINTS_FORTS = [["bulletin", "Notes et bulletins"], ["agenda", "Emplois du temps"], ["smarteval", "SmartEval"], ["parents", "Espace parents"], ["finances", "Finances"]]
 
 const AVANTAGES = [
-  ["temps", "Moins de tâches répétitives", "Moyennes, rangs, bulletins et emplois du temps se calculent tout seuls. Vos équipes passent moins de temps sur les calculs et la recopie."],
-  ["loupe", "Les difficultés repérées à temps", "SmartEval corrige les évaluations en ligne et montre les notions non acquises, élève par élève, avant le devoir sur table."],
-  ["ecole", "Toute l'école au même endroit", "Notes, discipline, finances, parents et courrier réunis, sur ordinateur comme sur téléphone, même quand la connexion coupe."],
+  ["temps", "Moins de tâches répétitives", "Moyennes, rangs, bulletins et emplois du temps se calculent tout seuls. Vos équipes passent moins de temps sur les calculs et la recopie.",
+    [["avantage-1a", "Bulletin trimestriel avec la moyenne et le rang calculés"], ["avantage-1b", "Classement d'une classe calculé automatiquement"]]],
+  ["loupe", "Les difficultés repérées à temps", "SmartEval corrige les évaluations en ligne et montre les notions non acquises, élève par élève, avant le devoir sur table.",
+    [["avantage-2a", "Taux de réussite de la classe par notion, dans SmartEval"], ["avantage-2b", "Élèves ayant des notions non acquises avant le devoir"]]],
+  ["ecole", "Toute l'école au même endroit", "Notes, discipline, finances, parents et courrier réunis, sur ordinateur comme sur téléphone, même quand la connexion coupe.",
+    [["avantage-3a", "Modules réunis : notes, discipline, finances, parents, courrier, emplois du temps"], ["avantage-3b", "Appel du jour saisi sur téléphone, hors ligne"]]],
 ]
 
 const ETAPES = [
-  ["ecole", "Créez l'espace de l'établissement", "Avec votre compte Google, en deux minutes. Sans installation."],
-  ["import", "Importez vos fichiers Excel", "Élèves, classes, matières et personnel : rien à ressaisir, même si le fichier est imparfait."],
-  ["equipe", "Votre équipe se connecte", "Chacun reçoit son code et retrouve ses classes : notes, appel et bulletins dès le premier jour."],
+  ["ecole", "Créez l'espace de l'établissement", "Avec votre compte Google, en deux minutes. Sans installation.",
+    [["etape-1a", "Création de l'espace de l'établissement avec un compte Google"], ["etape-1b", "Deux minutes pour ouvrir l'espace, sans installation"]]],
+  ["import", "Importez vos fichiers Excel", "Élèves, classes, matières et personnel : rien à ressaisir, même si le fichier est imparfait.",
+    [["etape-2a", "Fichier Excel des élèves, avec une case vide"], ["etape-2b", "Compte rendu d'import : élèves, classes, matières et personnel importés"]]],
+  ["equipe", "Votre équipe se connecte", "Chacun reçoit son code et retrouve ses classes : notes, appel et bulletins dès le premier jour.",
+    [["etape-3a", "Codes d'accès personnels du personnel"], ["etape-3b", "Écran « Mes classes » d'un enseignant : notes, appel, bulletins"]]],
 ]
+
+/** Diapositives du carrousel : deux visuels par bloc (maquettes d'interface, données inventées), légende = titre et texte du bloc. */
+const diapositives = (blocs) => blocs.flatMap(([, titre, texte, visuels]) =>
+  visuels.map(([fichier, alt]) => ({ src: `${MEDIA}accueil/${fichier}.webp`, alt: t(alt), title: t(titre), subtitle: t(texte), group: t(titre) })))
 
 // --- Tarifs (en FCFA) : lus en base (offres_publiques, configuration commerciale) ; rien n'est écrit en dur ici --------------
 const fcfa = (n) => `${new Intl.NumberFormat("fr-FR").format(n).replace(/\s/g, " ")} FCFA`
@@ -209,12 +220,8 @@ export default function Landing() {
           <div className="ac-conteneur">
             <p className="ac-etiquette">{t("Fonctionnalités")}</p>
             <h2>{t("Moins d'administratif, plus de pédagogie")}</h2>
-            <div className="ac-grille-3">
-              {AVANTAGES.map(([ic, titre, texte]) => (
-                <article key={titre} className="ac-bloc ac-apparait">
-                  <span className="ac-bloc-icone"><Icone nom={ic} /></span>
-                  <h3>{t(titre)}</h3><p>{t(texte)}</p>
-                </article>))}
+            <div className="ac-carrousel ac-apparait">
+              <CoverflowCarousel slides={diapositives(AVANTAGES)} label={t("Fonctionnalités")} showCaption showPagination showNavigation />
             </div>
           </div>
         </section>
@@ -233,13 +240,9 @@ export default function Landing() {
           <div className="ac-conteneur">
             <p className="ac-etiquette">{t("Démarrer")}</p>
             <h2>{t("Opérationnel le jour même, en trois étapes")}</h2>
-            <ol className="ac-grille-3 ac-etapes">
-              {ETAPES.map(([ic, titre, texte], i) => (
-                <li key={titre} className="ac-bloc ac-apparait">
-                  <div className="ac-etape-tete"><span className="ac-etape-num">{i + 1}</span><span className="ac-bloc-icone"><Icone nom={ic} /></span></div>
-                  <h3>{t(titre)}</h3><p>{t(texte)}</p>
-                </li>))}
-            </ol>
+            <div className="ac-carrousel ac-apparait">
+              <CoverflowCarousel slides={diapositives(ETAPES)} label={t("Démarrer")} showCaption showPagination showNavigation />
+            </div>
           </div>
         </section>
 
