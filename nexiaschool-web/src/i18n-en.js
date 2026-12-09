@@ -6337,3 +6337,11 @@ Object.assign(EN, {
   "Codes d'accès personnels du personnel": "Staff members' personal access codes",
   "Écran « Mes classes » d'un enseignant : notes, appel, bulletins": "A teacher's “My classes” screen: marks, roll call, report cards",
 })
+
+// Notifications des établissements : lecture à l'ouverture de chaque notification
+Object.assign(EN, {
+  "{v0} notification(s) à ouvrir. Ouvrez chacune d'elles pour la lire : la bulle « Délégation » disparaît quand toutes ont été ouvertes.": "{v0} notification(s) to open. Open each one to read it: the “Delegation” bubble disappears once all have been opened.",
+  "{v0} (non lue, ouvrir)": "{v0} (unread, open)",
+  "Délégation : {v0} notification(s) à ouvrir": "Delegation: {v0} notification(s) to open",
+  "Délégation : {v0} notification(s) à ouvrir, voir la liste": "Delegation: {v0} notification(s) to open, see the list",
+})

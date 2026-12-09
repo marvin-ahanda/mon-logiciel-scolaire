@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { aFaireDepartement, campagneBloquante, regrouperNotifications } from "./institution.js"
+import { aFaireDepartement, campagneBloquante, notificationsAOuvrir, regrouperNotifications } from "./institution.js"
 
 const etab = (statut, autres = {}) => ({ rattachement: "verifie", statut, en_retard: false, ...autres })
 const p = { exercice: "2026-2027", periode: "t1" }
@@ -59,5 +59,13 @@ describe("notifications en double", () => {
   })
   it("ne regroupe pas des textes différents", () => {
     expect(regrouperNotifications([n(1), n(2, { corps: "Transmise après l'échéance du 04/12/2026." })])).toHaveLength(2)
+  })
+  it("compte les notifications à ouvrir comme la liste les affiche", () => {
+    const liste = [n(4, { lu: false }), n(3, { lu: false }), n(2, { lu: false, type: "commentaire" }), n(1, { lu: false, type: "correction" }), n(5, { type: "relance" })]
+    expect(notificationsAOuvrir(liste)).toBe(3)
+    expect(regrouperNotifications(liste)[0].nonLus).toEqual([4, 3])
+    // la ligne « examen » ouverte : ses deux notifications sont lues, il en reste 2 à ouvrir
+    expect(notificationsAOuvrir(liste.map((x) => (x.type === "examen" ? { ...x, lu: true } : x)))).toBe(2)
+    expect(notificationsAOuvrir(liste.map((x) => ({ ...x, lu: true })))).toBe(0)
   })
 })

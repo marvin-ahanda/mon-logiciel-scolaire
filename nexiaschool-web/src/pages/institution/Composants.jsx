@@ -1,6 +1,6 @@
 // Éléments partagés du pilotage institutionnel : sélecteurs, statuts, indicateurs, lecture d'une fiche, notifications.
 import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../../composants/Communs.jsx"
 import { dateHeure, date } from "../../lib/format.js"
 import { CHAMPS_HEURES, CHAMPS_LECONS, COULEURS_STATUT, INDICATEURS, INDICATEURS_ER, MENTION_FORMULES, periode, regrouperNotifications, statutFiche, tauxLigne } from "../../lib/institution.js"
@@ -164,29 +164,54 @@ export function HistoriqueFiche({ fiche }) {
 
 /** Notifications internes de l'espace (établissement ou délégation). Ouvrir la liste vaut lecture : les notifications sont
  *  marquées lues aussitôt (la bulle et les compteurs disparaissent) ; les nouvelles restent en gras jusqu'au prochain affichage. */
-export function Notifications({ onLu }) {
+/**
+ * Liste des notifications.
+ * Délégations : la liste ouverte, tout est marqué lu.
+ * Établissements (lectureParOuverture) : chaque notification reste « à ouvrir » tant que l'administrateur n'a pas ouvert
+ * son titre ; l'ouvrir la marque lue (avec ses doublons regroupés) et la bulle « Délégation » perd une unité.
+ */
+export function Notifications({ onLu, lectureParOuverture = false }) {
+  const naviguer = useNavigate()
   const [liste, erreur, recharger] = useDonnees(() => rpc("inst_notifications_lire"), [])
-  async function toutLire() { await rpc("inst_notification_lue", { p_id: null }); recharger(); onLu?.(); window.dispatchEvent(new Event("institution:maj")) }
+  const [ouverte, setOuverte] = useState(null)
+  const prevenir = () => { onLu?.(); window.dispatchEvent(new Event("institution:maj")) }
+  async function toutLire() { await rpc("inst_notification_lue", { p_id: null }); recharger(); prevenir() }
   const aLire = !!liste?.some((n) => !n.lu)
   useEffect(() => {
-    if (!aLire) return
-    rpc("inst_notification_lue", { p_id: null }).then(() => { onLu?.(); window.dispatchEvent(new Event("institution:maj")) }).catch(() => {})
+    if (!aLire || lectureParOuverture) return
+    rpc("inst_notification_lue", { p_id: null }).then(prevenir).catch(() => {})
   }, [aLire]) // eslint-disable-line react-hooks/exhaustive-deps
+  // ouverture d'une notification : marquée lue d'abord (la bulle est à jour en arrivant), puis l'objet est ouvert
+  async function ouvrir(n) {
+    if (n.nonLus?.length) await Promise.all(n.nonLus.map((id) => rpc("inst_notification_lue", { p_id: id }))).then(prevenir).catch(() => {})
+    if (n.lien) naviguer(n.lien)
+    else { setOuverte(n.id); recharger() }
+  }
   if (erreur) return <Alerte>{erreur}</Alerte>
   if (!liste) return <Chargement />
+  const lignes = regrouperNotifications(liste), restantes = lignes.filter((n) => !n.lu).length
   return (
     <>
       <div className="d-flex justify-content-between align-items-center mb-3">
         <h1 className="h4 mb-0">{t("Notifications")}</h1>
         {aLire && <button className="btn btn-sm btn-outline-secondary" onClick={toutLire}>{t("Tout marquer comme lu")}</button>}
       </div>
+      {lectureParOuverture && restantes > 0 && (
+        <p className="small text-muted" role="status">{t("{v0} notification(s) à ouvrir. Ouvrez chacune d'elles pour la lire : la bulle « Délégation » disparaît quand toutes ont été ouvertes.", { v0: restantes })}</p>)}
       {!liste.length && <div className="alert alert-light border small" role="status">{t("Aucune notification pour le moment. Vous serez prévenu ici à chaque nouveau document, courrier ou échéance : rien à faire.")}</div>}
-      <ul className="list-group">{regrouperNotifications(liste).map((n) => (
-        <li key={n.id} className={`list-group-item ${n.lu ? "" : "list-group-item-light fw-semibold"}`}>
-          <div className="d-flex justify-content-between gap-2"><span>{n.lien ? <Link to={n.lien}>{n.titre}</Link> : n.titre}</span>
-            <span className="small text-muted text-nowrap">{dateHeure(n.cree_le)}{n.fois > 1 && <> · {t("{v0} fois", { v0: n.fois })}</>}</span></div>
-          {n.corps && <div className="small text-muted fw-normal">{n.corps}</div>}
-        </li>))}</ul>
+      <ul className="list-group">{lignes.map((n) => {
+        const aOuvrir = lectureParOuverture && !n.lu
+        const titre = !lectureParOuverture ? (n.lien ? <Link to={n.lien}>{n.titre}</Link> : n.titre)
+          : <button type="button" className={`btn btn-link p-0 text-start align-baseline ${aOuvrir ? "fw-semibold" : "fw-normal"}`} onClick={() => ouvrir(n)}
+                    aria-label={aOuvrir ? t("{v0} (non lue, ouvrir)", { v0: n.titre }) : undefined}>{n.titre}</button>
+        return (
+          <li key={n.id} className={`list-group-item ${n.lu ? "" : "list-group-item-light fw-semibold"}`}>
+            <div className="d-flex justify-content-between gap-2">
+              <span>{aOuvrir && <span className="badge text-bg-primary me-2">{t("Nouveau")}</span>}{titre}</span>
+              <span className="small text-muted text-nowrap">{dateHeure(n.cree_le)}{n.fois > 1 && <> · {t("{v0} fois", { v0: n.fois })}</>}</span></div>
+            {n.corps && (!lectureParOuverture || n.lien || !aOuvrir || ouverte === n.id) && <div className="small text-muted fw-normal">{n.corps}</div>}
+          </li>)
+      })}</ul>
       <p className="small text-muted mt-3">{t("Les notifications sont affichées dans l'application ; aucun e-mail n'est envoyé par ce module.")}</p>
     </>
   )

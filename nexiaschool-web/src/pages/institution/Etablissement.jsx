@@ -31,7 +31,7 @@ export default function FichesStatistiques() {
       <Routes>
         <Route index element={<MesFiches />} />
         <Route path="historique" element={<MesFiches historique />} />
-        <Route path="notifications" element={<Notifications />} />
+        <Route path="notifications" element={<Notifications lectureParOuverture />} />
         <Route path=":id" element={<EditeurFiche />} />
       </Routes>
     </>
