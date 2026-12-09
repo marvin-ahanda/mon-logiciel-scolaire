@@ -2,6 +2,14 @@ import { supabase, toutCharger, verifier } from "../supabase.js"
 import { calculerResultats, notePeriode } from "./calculs.js"
 import { t } from "../i18n.jsx"
 import { comparerNoms, nomComplet } from "./format.js"
+import { nomProfesseurPrincipal } from "./enteteBulletin.js"
+
+/** Nom du professeur principal de la classe (« » s'il n'est pas désigné ou illisible). */
+export async function professeurPrincipal(classe) {
+  if (!classe?.professeur_principal_id) return ""
+  const p = await supabase.from("personnels").select("nom, prenom").eq("id", classe.professeur_principal_id).maybeSingle().then(verifier).catch(() => null)
+  return nomProfesseurPrincipal(p)
+}
 
 /** Toutes les données nécessaires aux résultats d'une classe pour l'exercice. */
 export async function chargerClasse(classe, exercice) {
@@ -18,7 +26,7 @@ export async function chargerClasse(classe, exercice) {
   return {
     classe, sequences, notes,
     attributions: attributions.map((a) => ({ id: a.id, matiere: a.matieres.libelle, code: a.matieres.code, coefficient: a.coefficient,
-                                             groupe: a.groupe, enseignant: noms.get(a.enseignant_id) || "" }))
+                                             groupe: a.groupe, enseignant: noms.get(a.enseignant_id) || "", enseignantId: a.enseignant_id }))
       .sort((a, b) => a.groupe - b.groupe || comparerNoms(a.matiere, b.matiere)),
     eleves: inscriptions.map((i) => ({ inscriptionId: i.id, redoublant: i.redoublant, eleve: i.eleves }))
       .sort((a, b) => comparerNoms(nomComplet(a.eleve), nomComplet(b.eleve))),

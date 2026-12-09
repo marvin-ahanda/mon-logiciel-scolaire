@@ -58,6 +58,7 @@ const Saisie = page(() => import("./pages/Saisie.jsx"))
 const AlertesDiscipline = page(() => import("./pages/AlertesDiscipline.jsx"))
 const RetardsNotes = page(() => import("./pages/RetardsNotes.jsx"))
 const Pv = page(() => import("./pages/pv/Pv.jsx"))
+const RelevesNotes = page(() => import("./pages/RelevesNotes.jsx"))
 const MesAutomatisations = lazy(() => import("./pages/Automatisations.jsx").then((m) => ({ default: () => <m.default rubrique /> })))
 const Conditions = page(() => import("./pages/Legal.jsx"), "Conditions")
 const Confidentialite = page(() => import("./pages/Legal.jsx"), "Confidentialite")
@@ -198,6 +199,7 @@ export default function App({ Routeur = BrowserRouter, adresse }) {
             <Route path="/notes/saisie" element={<Saisie />} />
             <Route path="/notes/resultats" element={<Resultats />} />
             <Route path="/notes/pv/*" element={<Pv />} />
+            <Route path="/notes/releves" element={<RelevesNotes />} />
           </Route>
           <Route element={<Protege droit="peutExcel" />}>
             <Route path="/excel" element={<Excel />} />

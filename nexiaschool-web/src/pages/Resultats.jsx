@@ -1,25 +1,50 @@
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
 import ChoixClassePeriode from "../composants/ChoixClassePeriode.jsx"
-import { chargerClasse, resultatsPeriode } from "../lib/donneesClasse.js"
-import { nomComplet, note } from "../lib/format.js"
+import { useState } from "react"
+import { chargerClasse, professeurPrincipal, resultatsPeriode } from "../lib/donneesClasse.js"
+import { image, nomDeFichier } from "../lib/bulletinPdf.js"
+import { creerPublicationNotesPdf, enregistrerPdf, imprimerPdf, symboleMatiere } from "../lib/documentsNotesPdf.js"
+import { comparerNoms, nomComplet, note } from "../lib/format.js"
 import { useSession } from "../Session.jsx"
 import { t } from "../i18n.jsx"
 
 const rang = (r, ex) => (r ? `${r}${ex ? t(" ex") : ""}` : "—")
 
 function Tableau({ classe, periode }) {
-  const { exercice } = useSession()
+  const { exercice, etablissement, logoUrl } = useSession()
   const [donnees, erreur] = useDonnees(() => chargerClasse(classe, exercice), [classe.id])
+  const [enCours, setEnCours] = useState(""), [erreurDoc, setErreurDoc] = useState("")
   if (!donnees) return <><Alerte>{erreur}</Alerte><Chargement /></>
   const { resultats, stats } = resultatsPeriode(donnees, periode)
   const classement = [...resultats].sort((a, b) => (a.rang ?? 1e9) - (b.rang ?? 1e9))
+  // Document de publication : en-tête officiel, élèves par ordre alphabétique, une colonne par matière (symbole)
+  const produire = async (action) => {
+    setEnCours(action); setErreurDoc("")
+    try {
+      const [logo, pp] = await Promise.all([image(logoUrl), professeurPrincipal(classe)])
+      const doc = await creerPublicationNotesPdf({
+        etablissement, logo, exercice, classe, periode, professeurPrincipal: pp,
+        matieres: donnees.attributions.map((a) => ({ symbole: symboleMatiere(a.code, a.matiere), libelle: a.matiere })),
+        eleves: [...resultats].sort((a, b) => comparerNoms(nomComplet(a.eleve), nomComplet(b.eleve)))
+          .map((r) => ({ nom: nomComplet(r.eleve), notes: r.lignes.map((l) => l.note) })),
+      })
+      if (action === "pdf") enregistrerPdf(doc, nomDeFichier(t("publication-notes"), classe.libelle, periode.libelle))
+      else imprimerPdf(doc)
+    } catch (e) { setErreurDoc(e.message || String(e)) } finally { setEnCours("") }
+  }
   const tuile = (lib, v) => <div className="col-6 col-md-2"><div className="card"><div className="card-body py-2"><div className="small text-muted">{t(lib)}</div><strong>{v}</strong></div></div></div>
   return (
     <>
       <div className="d-flex flex-wrap justify-content-between align-items-center mb-2">
         <h2 className="h5 m-0">{classe.libelle} — {periode.libelle} ({exercice.libelle})</h2>
-        <button className="btn btn-outline-secondary btn-sm no-print" onClick={() => window.print()}>{t("Imprimer")}</button>
+        <div className="d-flex flex-column gap-1 no-print" style={{ minWidth: 110 }}>
+          <button className="btn btn-primary btn-sm" disabled={!!enCours || !resultats.length} onClick={() => produire("pdf")}
+            title={t("Télécharger la publication des notes de la classe (PDF)")}>{enCours === "pdf" ? t("Préparation…") : t("PDF")}</button>
+          <button className="btn btn-outline-secondary btn-sm" disabled={!!enCours || !resultats.length} onClick={() => produire("imprimer")}
+            title={t("Imprimer la publication des notes de la classe")}>{enCours === "imprimer" ? t("Préparation…") : t("Imprimer")}</button>
+        </div>
       </div>
+      <Alerte>{erreurDoc}</Alerte>
       <div className="row g-2 mb-3">
         {tuile("Effectif", t("{v0} ({v1} classés)", {
           v0: stats.effectif,

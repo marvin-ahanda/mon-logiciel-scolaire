@@ -77,6 +77,8 @@ function qr(doc, texte, x, y, taille) {
 /** En-tête officiel : lignes à gauche (langue principale) et à droite (traduction), logo au centre légèrement abaissé,
  *  puis nom, devise, spécialisation et coordonnées de l'établissement. Renvoie l'ordonnée sous l'en-tête. */
 function entete(doc, { etablissement, logo }, y, k) {
+  // largeur de la page courante : le même en-tête sert aux documents en paysage (publication des notes très chargée)
+  const LARGEUR = doc.internal.pageSize.getWidth(), UTILE = LARGEUR - 2 * MARGE
   const { gauche, droite, centre } = lignesEntete(etablissement)
   const col = 64, cx = [MARGE + col / 2, LARGEUR - MARGE - col / 2]
   const colonne = (lignes, x) => {
@@ -299,6 +301,9 @@ export async function creerBulletinsPdf(contexte, nomFichier) {
 export async function telechargerBulletinsPdf(contexte, nomFichier) {
   (await creerBulletinsPdf(contexte, nomFichier)).save(`${nomFichier}.pdf`)
 }
+
+/** En-tête officiel et nettoyage du texte, partagés avec les autres documents A4 (publication des notes, relevés). */
+export { entete as enteteOfficielPdf, pdf as textePdf }
 
 /** « Bulletins 6e A Séquence 1 » -> « bulletins-6e-a-sequence-1 » */
 export const nomDeFichier = (...parties) => parties.join(" ").normalize("NFD").replace(/[̀-ͯ]/g, "")
