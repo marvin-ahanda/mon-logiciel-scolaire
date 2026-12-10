@@ -7,11 +7,29 @@ reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_p')->>'jeton') as jeton_p \gset
 
--- 1. connexion du parent : nom et prénom dans n'importe quel ordre, matricule exact
-select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M2')->>'erreur') like 'Élève introuvable%', 'matricule d''un autre élève : refusé');
-select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Abena Marie', 'M1')->>'erreur') like 'Élève introuvable%', 'nom ne correspondant pas : refusé');
-select pg_temp.verifier((public.parent_connexion('jeton-invalide', 'Abena Grâce', 'M1')->>'erreur') = 'jeton', 'sans établissement ouvert sur l''appareil : refusé');
-select public.parent_connexion(:'jeton_p', 'grace  ABENA', ' M1 ') as cx \gset
+-- 1. connexion du parent : nom et prénom dans n'importe quel ordre, matricule exact et code d'accès famille
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', :'admin_a', false) \g /dev/null
+select (select id from public.eleves where matricule = 'M1' and etablissement_id = public.etab_courant()) as el_m1, (select id from public.eleves where matricule = 'M2' and etablissement_id = public.etab_courant()) as el_m2 \gset
+select public.codes_parents_generer(array[:'el_m1', :'el_m2']::uuid[]) as codes \gset
+select (select c->>'code' from json_array_elements(:'codes'::json) c where c->>'eleve_id' = :'el_m1') as code_m1,
+       (select c->>'code' from json_array_elements(:'codes'::json) c where c->>'eleve_id' = :'el_m2') as code_m2 \gset
+select pg_temp.verifier(length(:'code_m1') = 8 and :'code_m1' <> :'code_m2', 'un code famille de 8 caractères par élève');
+select pg_temp.verifier(json_array_length(public.codes_parents_generer(array[:'el_m1']::uuid[])::json) = 0, 'sans « remplacer », un élève qui a déjà un code n''en reçoit pas d''autre');
+select pg_temp.verifier((select count(*) from jsonb_array_elements(public.codes_parents_etat()) x where x->>'cree_le' is not null) = 2
+       and not public.codes_parents_etat()::text like '%' || :'code_m1' || '%', 'état des codes sans jamais les montrer');
+reset role; set role anon;
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+do $$ begin perform public.codes_parents_generer(array[gen_random_uuid()]); raise exception 'génération par un anonyme acceptée';
+exception when insufficient_privilege then raise notice 'ok : génération des codes réservée à l''administration'; end $$;
+do $$ begin perform * from public.codes_parents; raise exception 'codes lisibles';
+exception when insufficient_privilege then raise notice 'ok : table des codes illisible'; end $$;
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1')->>'erreur') like '%code d''accès famille%', 'sans code famille : refusé');
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1', :'code_m2')->>'erreur') like 'Accès refusé%', 'code d''un autre élève : refusé');
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M2', :'code_m1')->>'erreur') like 'Accès refusé%', 'matricule d''un autre élève : refusé');
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Abena Marie', 'M1', :'code_m1')->>'erreur') like 'Accès refusé%', 'nom ne correspondant pas : refusé');
+select pg_temp.verifier((public.parent_connexion('jeton-invalide', 'Abena Grâce', 'M1', :'code_m1')->>'erreur') = 'jeton', 'sans établissement ouvert sur l''appareil : refusé');
+select public.parent_connexion(:'jeton_p', 'grace  ABENA', ' M1 ', upper(:'code_m1')) as cx \gset
 select set_config('app.cx', :'cx', false) \g /dev/null
 select pg_temp.verifier(current_setting('app.cx')::json->>'jeton' like 'nxp_%' and current_setting('app.cx')::json->>'classe' = '6e A',
   'prénom et nom inversés, matricule exact : connecté à l''espace de l''élève');
@@ -112,3 +130,26 @@ exception when sqlstate '28000' then raise notice 'ok : déconnexion du parent';
 do $$ begin perform 1 from public.courriers; raise exception 'table lisible';
 exception when insufficient_privilege then raise notice 'ok : courriers non lisibles directement'; end $$;
 reset role;
+
+-- Limites d'essais : 5 échecs depuis une adresse bloquent cette adresse, pas les autres
+reset role; set role anon;
+select set_config('request.jwt.claim.sub', '', false) \g /dev/null
+select set_config('request.headers', '{"cf-connecting-ip": "10.0.0.1"}', false) \g /dev/null
+select public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1', 'mauvais1') from generate_series(1, 5) \g /dev/null
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1', :'code_m1')->>'erreur') like 'Trop d''essais%',
+       'après 5 échecs, l''adresse est bloquée même avec le bon code');
+select set_config('request.headers', '{"cf-connecting-ip": "10.0.0.2"}', false) \g /dev/null
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1', :'code_m1')->>'jeton') like 'nxp_%',
+       'depuis une autre adresse, le vrai parent se connecte');
+-- 20 échecs depuis une adresse sur des élèves différents : l'adresse est bloquée pour tout l'établissement
+select set_config('request.headers', '{"cf-connecting-ip": "10.0.0.3"}', false) \g /dev/null
+select public.parent_connexion(:'jeton_p', 'X Y', 'Z' || g, 'mauvais1') from generate_series(1, 20) g \g /dev/null
+select pg_temp.verifier((public.parent_connexion(:'jeton_p', 'Grâce Abena', 'M1', :'code_m1')->>'erreur') like 'Trop d''essais%',
+       'balayage de matricules depuis une adresse : bloqué');
+-- un nouveau code ferme les sessions ouvertes avec l'ancien
+reset role; set role authenticated;
+select set_config('request.jwt.claim.sub', :'admin_a', false) \g /dev/null
+select public.codes_parents_generer(array[:'el_m1']::uuid[], true) \g /dev/null
+reset role;
+select pg_temp.verifier(not exists (select 1 from public.sessions_parents where eleve_id = :'el_m1'), 'nouveau code : sessions de l''élève fermées');
+select set_config('request.headers', '{}', false) \g /dev/null

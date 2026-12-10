@@ -75,7 +75,7 @@ select (public.nouveau_code_etablissement()->>'code') as code_r \gset
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_r')->>'jeton') as jeton_r \gset
-select (public.parent_connexion(:'jeton_r', :'nom_r', :'mat_r')->>'jeton') as sp_r \gset
+select (public._test_connexion_parent(:'jeton_r', :'nom_r', :'mat_r')->>'jeton') as sp_r \gset
 select set_config('app.sp_r', :'sp_r', false) \g /dev/null
 select public.parent_courriers_ecole(:'sp_r') as ce \gset
 select set_config('app.ce', :'ce', false) \g /dev/null

@@ -64,13 +64,13 @@ export function ChoixProfil() {
 export function ConnexionParent() {
   const naviguer = useNavigate()
   const appareil = lireAppareil()
-  const [eleve, setEleve] = useState(""), [matricule, setMatricule] = useState(""), [erreur, setErreur] = useState(""), [envoi, setEnvoi] = useState(false)
+  const [eleve, setEleve] = useState(""), [matricule, setMatricule] = useState(""), [code, setCode] = useState(""), [erreur, setErreur] = useState(""), [envoi, setEnvoi] = useState(false)
   useEffect(() => { if (!appareil) naviguer("/etablissement", { replace: true }) }, [appareil, naviguer])
   if (!appareil) return null
   async function valider(e) {
     e.preventDefault(); setErreur(""); setEnvoi(true)
     try {
-      const r = await rpc("parent_connexion", { p_jeton: appareil.jeton, p_eleve: eleve, p_matricule: matricule })
+      const r = await rpc("parent_connexion", { p_jeton: appareil.jeton, p_eleve: eleve, p_matricule: matricule, p_code: code })
       if (r.erreur === "jeton") { oublierAppareil(); return naviguer("/etablissement") }
       if (r.erreur) return setErreur(traduireErreur(r.erreur))
       enregistrerSessionParent({ jeton: r.jeton, eleve: r.eleve, classe: r.classe, etablissement: r.etablissement })
@@ -86,9 +86,13 @@ export function ConnexionParent() {
         <div className="mb-3"><label className="form-label" htmlFor="pe-eleve">{t("Nom et prénom de l'élève")}</label>
           <input id="pe-eleve" className="form-control" required maxLength={200} autoComplete="off" placeholder={t("ex. ABENA Grâce")} value={eleve} onChange={(e) => setEleve(e.target.value)} />
           <div className="form-text">{t("Dans l'ordre que vous voulez.")}</div></div>
-        <div className="mb-4"><label className="form-label" htmlFor="pe-matricule">{t("Matricule de l'élève")}</label>
+        <div className="mb-3"><label className="form-label" htmlFor="pe-matricule">{t("Matricule de l'élève")}</label>
           <input id="pe-matricule" className="form-control font-monospace" required maxLength={30} autoComplete="off" autoCapitalize="characters" value={matricule} onChange={(e) => setMatricule(e.target.value)} />
           <div className="form-text">{t("Tel qu'il figure sur le bulletin ou la carte scolaire.")}</div></div>
+        <div className="mb-4"><label className="form-label" htmlFor="pe-code">{t("Code d'accès famille")}</label>
+          <input id="pe-code" className="form-control font-monospace" required maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+            placeholder="ABCD-EFGH" value={code} onChange={(e) => setCode(e.target.value)} />
+          <div className="form-text">{t("Code de 8 caractères inscrit sur la fiche remise par l'établissement. Sans fiche, demandez-la à l'établissement.")}</div></div>
         <button className="btn btn-success w-100" disabled={envoi}>{envoi ? t("Vérification…") : t("Accéder à l'espace de mon enfant")}</button>
       </form>
     </Cadre>

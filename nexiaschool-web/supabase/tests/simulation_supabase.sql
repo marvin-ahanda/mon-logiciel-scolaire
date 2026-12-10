@@ -34,3 +34,17 @@ grant select, insert, update, delete on storage.objects to authenticated;
 grant select on storage.objects to anon;
 grant select on storage.buckets to anon, authenticated;
 grant execute on function storage.foldername(text) to anon, authenticated;
+-- Banc d'essai uniquement : connexion d'un parent avec un code famille connu (« test2345 »), posé pour l'élève désigné
+create or replace function public._test_connexion_parent(p_jeton text, p_eleve text, p_matricule text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare v_etab uuid := public._etab_du_jeton(p_jeton); v_id uuid;
+begin
+  select e.id into v_id from public.eleves e where e.etablissement_id = v_etab and upper(btrim(e.matricule)) = upper(btrim(p_matricule))
+     and (public._normaliser(e.nom || e.prenom) = public._normaliser(p_eleve) or public._normaliser(e.prenom || e.nom) = public._normaliser(p_eleve)) limit 1;
+  if v_id is not null then
+    insert into public.codes_parents (eleve_id, etablissement_id, code_hash) values (v_id, v_etab, public._hacher('test2345'))
+    on conflict (eleve_id) do update set code_hash = excluded.code_hash;
+  end if;
+  return public.parent_connexion(p_jeton, p_eleve, p_matricule, 'test2345');
+end $$;
+grant execute on function public._test_connexion_parent(text, text, text) to anon, authenticated;

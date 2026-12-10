@@ -10,7 +10,7 @@ select (public.nouveau_code_etablissement()->>'code') as code_ia \gset
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_ia')->>'jeton') as jeton_ia \gset
-select (public.parent_connexion(:'jeton_ia', 'Grâce Abena', 'M1')->>'jeton') as sp_ia \gset
+select (public._test_connexion_parent(:'jeton_ia', 'Grâce Abena', 'M1')->>'jeton') as sp_ia \gset
 
 -- 1. Clé personnelle et données de l'enfant
 select pg_temp.verifier((public.parent_ia_etat(:'sp_ia')->>'ouverte')::boolean, 'offre Premium : connexion IA ouverte aux parents');

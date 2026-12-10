@@ -59,6 +59,7 @@ const AlertesDiscipline = page(() => import("./pages/AlertesDiscipline.jsx"))
 const RetardsNotes = page(() => import("./pages/RetardsNotes.jsx"))
 const Pv = page(() => import("./pages/pv/Pv.jsx"))
 const RelevesNotes = page(() => import("./pages/RelevesNotes.jsx"))
+const CodesParents = page(() => import("./pages/CodesParents.jsx"))
 const MesAutomatisations = lazy(() => import("./pages/Automatisations.jsx").then((m) => ({ default: () => <m.default rubrique /> })))
 const Conditions = page(() => import("./pages/Legal.jsx"), "Conditions")
 const Confidentialite = page(() => import("./pages/Legal.jsx"), "Confidentialite")
@@ -221,6 +222,7 @@ export default function App({ Routeur = BrowserRouter, adresse }) {
           </Route>
           <Route element={<Protege admin />}>
             <Route path="/eleves" element={<Eleves />} />
+            <Route path="/eleves/codes-parents" element={<CodesParents />} />
             <Route path="/notes/retards" element={<RetardsNotes />} />
             <Route path="/parametres/*" element={<Parametres />} />
             <Route path="/personnel" element={<Personnel />} />

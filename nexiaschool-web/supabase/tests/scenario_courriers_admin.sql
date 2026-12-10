@@ -86,7 +86,7 @@ select (public.nouveau_code_etablissement()->>'code') as code_c \gset
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_c')->>'jeton') as jeton_c2 \gset
-select (public.parent_connexion(:'jeton_c2', 'Grâce Abena', 'M1')->>'jeton') as sp_c \gset
+select (public._test_connexion_parent(:'jeton_c2', 'Grâce Abena', 'M1')->>'jeton') as sp_c \gset
 select public.parent_courriers_ecole(:'sp_c') as pce \gset
 select set_config('app.pce', :'pce', false) \g /dev/null
 select pg_temp.verifier((select count(*) from jsonb_array_elements(current_setting('app.pce')::jsonb) x where x->>'categorie' = 'administratif') = 2

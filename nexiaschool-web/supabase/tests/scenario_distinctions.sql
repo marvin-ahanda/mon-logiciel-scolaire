@@ -87,7 +87,7 @@ select (public.nouveau_code_etablissement()->>'code') as code_d \gset
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_d')->>'jeton') as jeton_d \gset
-select (public.parent_connexion(:'jeton_d', 'Grâce Abena', 'M1')->>'jeton') as sp_d \gset
+select (public._test_connexion_parent(:'jeton_d', 'Grâce Abena', 'M1')->>'jeton') as sp_d \gset
 select pg_temp.verifier(jsonb_array_length(public.parent_distinctions(:'sp_d')) = 1
   and (public.parent_distinctions(:'sp_d')->0->>'nom') = 'Prix du civisme',
   'parent : voit la distinction publiée de son enfant, et seulement la sienne');

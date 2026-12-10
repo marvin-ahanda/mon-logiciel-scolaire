@@ -92,7 +92,7 @@ select (public.nouveau_code_etablissement()->>'code') as code_pv \gset
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_pv')->>'jeton') as jeton_pv \gset
-select (public.parent_connexion(:'jeton_pv', 'Grâce Abena', 'M1')->>'jeton') as sp \gset
+select (public._test_connexion_parent(:'jeton_pv', 'Grâce Abena', 'M1')->>'jeton') as sp \gset
 select public.parent_pv(:'sp') as pv_parent \gset
 select set_config('app.pv_parent', :'pv_parent', false) \g /dev/null
 select pg_temp.verifier(jsonb_array_length(current_setting('app.pv_parent')::jsonb) = 1

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
 import { ErreurCapacite, estErreurCapacite } from "../composants/Capacite.jsx"
 import { comparerNoms, date, nomComplet } from "../lib/format.js"
@@ -114,7 +114,8 @@ export default function Eleves() {
     <>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 className="h3 m-0">{t("Élèves")}</h1>
-        {!edition && <button className="btn btn-primary" onClick={() => ouvrir(null)}>{t("+ Nouvel élève")}</button>}
+        {!edition && <div className="d-flex flex-wrap gap-2"><Link className="btn btn-outline-success" to="/eleves/codes-parents">{t("Codes d'accès des parents")}</Link>
+          <button className="btn btn-primary" onClick={() => ouvrir(null)}>{t("+ Nouvel élève")}</button></div>}
       </div>
       {estErreurCapacite(erreur) ? <ErreurCapacite message={erreur} onFermer={() => setErreur("")} /> : <Alerte onFermer={() => setErreur("")}>{erreur}</Alerte>}<Alerte type="info" onFermer={() => setInfo("")}>{info}</Alerte>
       {(() => { const att = enAttente(null, (x) => x.type === "eleve" && !x.erreur && !x.conflits); return att.length > 0 && (

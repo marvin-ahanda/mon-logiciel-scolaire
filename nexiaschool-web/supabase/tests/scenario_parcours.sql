@@ -57,7 +57,7 @@ select nom || ' ' || prenom as nom_m2 from public.eleves where matricule = 'M2' 
 reset role; set role anon;
 select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select (public.ouvrir_etablissement('Collège Saint-Joseph', :'code_o')->>'jeton') as jeton_o \gset
-select (public.parent_connexion(:'jeton_o', :'nom_m2', 'M2')->>'jeton') as sp_o \gset
+select (public._test_connexion_parent(:'jeton_o', :'nom_m2', 'M2')->>'jeton') as sp_o \gset
 select public.parent_orientation(:'sp_o') as po \gset
 select set_config('app.po', :'po', false) \g /dev/null
 select pg_temp.verifier((current_setting('app.po')::jsonb->>'niveau') = '3e' and jsonb_array_length(current_setting('app.po')::jsonb->'destinations') = 2,

@@ -6,6 +6,7 @@ begin if not coalesce(cond, false) then raise exception 'ÉCHEC : %', message; e
 
 -- Les scénarios fonctionnels tournent en offre Premium (toutes les fonctions) ; scenario_offres.sql teste les autres offres
 alter table public.etablissements alter column offre set default 'premium';
+grant execute on function public._test_connexion_parent(text, text, text) to anon, authenticated;
 
 -- Deux fondateurs connectés avec Google créent leur établissement
 insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111', 'fondateur.a@gmail.com'),
@@ -76,6 +77,10 @@ set role anon;
 select public.connexion_personnel(:'jeton_b', :'code_user_b'::uuid, 'zzzzz9') from generate_series(1, 5) \g /dev/null
 select pg_temp.verifier((public.connexion_personnel(:'jeton_b', :'code_user_b'::uuid, :'code_admin_b')->>'erreur') like '%bloqué%',
        'blocage après 5 essais, même avec le bon code');
+select set_config('request.headers', '{"cf-connecting-ip": "10.9.9.9"}', false) \g /dev/null
+select pg_temp.verifier((public.connexion_personnel(:'jeton_b', :'code_user_b'::uuid, :'code_admin_b')->>'secret') is not null,
+       'le blocage ne vise que l''appareil fautif : depuis une autre adresse, le bon code passe');
+select set_config('request.headers', '{}', false) \g /dev/null
 
 -- Administrateur A connecté
 set role authenticated;
@@ -189,6 +194,12 @@ do $$ begin
   update public.notes set valeur = 2;
   raise exception 'note modifiée dans une séquence verrouillée';
 exception when sqlstate 'P0001' then raise notice 'ok : séquence verrouillée protégée'; end $$;
+select id as seq2 from public.sequences where exercice_id = :'ex_a' and numero = 2 \gset
+select set_config('app.seq2', :'seq2', false) \g /dev/null
+do $$ begin
+  update public.notes set sequence_id = current_setting('app.seq2')::uuid;
+  raise exception 'note déplacée hors d''une séquence verrouillée';
+exception when sqlstate 'P0001' then raise notice 'ok : une note d''une séquence verrouillée ne peut pas être déplacée'; end $$;
 do $$ begin
   delete from public.absences;
   raise exception 'absence supprimée dans une séquence verrouillée';
