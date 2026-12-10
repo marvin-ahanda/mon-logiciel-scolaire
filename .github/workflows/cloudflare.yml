@@ -70,5 +70,7 @@ jobs:
           if [ -z "$NEXIA_TACHES" ]; then
             echo "::warning::Secret NEXIA_TACHES absent : les tâches planifiées seront refusées par la base."
           else
+            # empreinte SHA-256 et longueur (jamais la valeur) : à comparer avec la table taches_cles en cas de tâches refusées
+            echo "Empreinte NEXIA_TACHES : $(printf '%s' "$NEXIA_TACHES" | sha256sum | cut -c1-64) (${#NEXIA_TACHES} caractères)"
             printf '%s' "$NEXIA_TACHES" | npx wrangler secret put NEXIA_TACHES --config workers/maintien/wrangler.toml
           fi
