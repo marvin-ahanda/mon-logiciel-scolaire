@@ -104,8 +104,7 @@ export default function MiseEnPage() {
   async function deconnecter() {
     const n = enAttente(profil?.id, (x) => !x.erreur).length
     if (n && !confirm(t("{v0} saisie(s) faite(s) hors ligne n'ont pas encore été envoyées. Elles restent sur cet appareil et partiront à votre prochaine connexion. Se déconnecter ?", { v0: n }))) return
-    navigator.serviceWorker?.controller?.postMessage("vider-donnees")       // données d'élèves gardées pour le hors-ligne
-    await supabase.auth.signOut()
+    await supabase.auth.signOut()                 // efface aussi les données gardées pour le hors-ligne (supabase.js)
     naviguer(profil?.compte_google ? "/" : "/connexion")
   }
 

@@ -602,6 +602,7 @@ select pg_temp.etre(:'D1N') \g /dev/null
 select public.inst_campagne_enregistrer(json_build_object('exercice', '2026-2027', 'periode', 't2',
   'ouverture', public._aujourdhui(), 'echeance', public._aujourdhui() + 30)::jsonb) as camp_t2 \gset
 reset role; set role anon;
+select set_config('request.headers', '{"x-nexia-tache": "cle-de-test-du-worker-0123456789abcdef"}', false) \g /dev/null
 select public.inst_alertes_quotidiennes() as n1 \gset
 select public.inst_alertes_quotidiennes() as n2 \gset
 reset role;

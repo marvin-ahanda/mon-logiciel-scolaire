@@ -7,6 +7,7 @@ begin if not coalesce(cond, false) then raise exception 'ÉCHEC : %', message; e
 -- Les scénarios fonctionnels tournent en offre Premium (toutes les fonctions) ; scenario_offres.sql teste les autres offres
 alter table public.etablissements alter column offre set default 'premium';
 grant execute on function public._test_connexion_parent(text, text, text) to anon, authenticated;
+insert into public.taches_cles (cle_hash) values (encode(extensions.digest('cle-de-test-du-worker-0123456789abcdef', 'sha256'), 'hex'));
 
 -- Deux fondateurs connectés avec Google créent leur établissement
 insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111', 'fondateur.a@gmail.com'),

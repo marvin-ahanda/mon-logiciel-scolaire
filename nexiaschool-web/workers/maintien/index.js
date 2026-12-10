@@ -3,6 +3,10 @@
 // Un projet Supabase gratuit sans aucune requête pendant 7 jours est mis en pause : ce Worker appelle à chaque passage
 // la fonction publique « ping » (aucune donnée lue ni écrite). Remplace la fonction planifiée Netlify (netlify/functions/maintien.mjs).
 // Variables (publiques, voir wrangler.toml) : SUPABASE_URL, SUPABASE_CLE_PUBLIQUE.
+// Secret du Worker : NEXIA_TACHES (en-tête « x-nexia-tache ») ; les tâches planifiées le refusent sans lui (migration 0081).
+// Il est déposé par le workflow GitHub « Cloudflare » à partir du secret GitHub du même nom.
+
+const entetes = (env) => ({ apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json", "x-nexia-tache": env.NEXIA_TACHES || "" })
 
 async function ping(env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_CLE_PUBLIQUE) throw new Error("maintien : variables Supabase absentes")
@@ -19,7 +23,7 @@ async function ping(env) {
 /** Rappels quotidiens « fin d'abonnement dans N jours » (fonction Supabase « paiement », qui n'envoie que les rappels dus). */
 async function rappels(env) {
   const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/functions/v1/paiement/rappels`, {
-    method: "POST", headers: { apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: entetes(env), body: "{}",
   })
   console.log("rappels d'abonnement :", r.status, await r.text())
   return r.status
@@ -29,7 +33,7 @@ async function rappels(env) {
  *  et par établissement ; elle ne renvoie que des compteurs). */
 async function relances(env) {
   const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/relances_quotidiennes`, {
-    method: "POST", headers: { apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: entetes(env), body: "{}",
   })
   console.log("relances de paiement :", r.status, await r.text())
   return r.status
@@ -38,7 +42,7 @@ async function relances(env) {
 /** Automatisations personnelles du personnel dont l'heure est venue (ne renvoie que des compteurs). */
 async function automatisations(env) {
   const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/automatisations_executer`, {
-    method: "POST", headers: { apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: entetes(env), body: "{}",
   })
   console.log("automatisations :", r.status, await r.text())
   return r.status
@@ -47,7 +51,7 @@ async function automatisations(env) {
 /** Alertes du pilotage institutionnel (ouverture, échéances, retards) : notifications internes, idempotentes. */
 async function alertesInstitution(env) {
   const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/inst_alertes_quotidiennes`, {
-    method: "POST", headers: { apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: entetes(env), body: "{}",
   })
   console.log("alertes institutionnelles :", r.status, await r.text())
   return r.status
@@ -56,7 +60,7 @@ async function alertesInstitution(env) {
 /** SmartEval : compositions chronométrées dont le temps est écoulé (élève déconnecté) : copie soumise par le serveur. */
 async function compositionsExpirees(env) {
   const r = await fetch(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/smarteval_expirer`, {
-    method: "POST", headers: { apikey: env.SUPABASE_CLE_PUBLIQUE, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: entetes(env), body: "{}",
   })
   console.log("compositions expirées :", r.status, await r.text())
   return r.status

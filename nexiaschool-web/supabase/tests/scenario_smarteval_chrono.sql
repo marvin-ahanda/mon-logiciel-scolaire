@@ -126,6 +126,7 @@ select public.smarteval_sauver(:'jch', :'t3', '{"q2": "Yaounde"}'::jsonb) \g /de
 reset role;
 update public.smarteval_tentatives set debut = now() - interval '50 minutes', expire_le = now() - interval '5 minutes' where evaluation_id = :'ch' and identite like 'chia|rose|%';
 set role anon;
+select set_config('request.headers', '{"x-nexia-tache": "cle-de-test-du-worker-0123456789abcdef"}', false) \g /dev/null
 select public.smarteval_expirer() as n_exp \gset
 select public.smarteval_expirer() as n_exp2 \gset
 reset role;

@@ -1,5 +1,6 @@
 // Session d'un parent (sans compte) : jeton remis après le nom et le matricule de l'élève, gardé sur l'appareil.
 import { rpc } from "../supabase.js"
+import { viderDonneesAppareil } from "./viderAppareil.js"
 
 const CLE = "nexiaschool.parent"
 export function lireSessionParent() {
@@ -10,6 +11,7 @@ export function enregistrerSessionParent(s) {
 }
 export function oublierSessionParent() {
   try { localStorage.removeItem(CLE) } catch { /* stockage indisponible */ }
+  viderDonneesAppareil()
 }
 /** Appel d'une fonction de l'espace parent ; une session expirée renvoie une erreur portant `expiree`. */
 export async function rpcParent(nom, params = {}) {

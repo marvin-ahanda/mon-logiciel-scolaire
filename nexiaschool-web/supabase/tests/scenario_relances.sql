@@ -132,6 +132,13 @@ select pg_temp.verifier((select count(distinct action) from public.courriers_eco
 
 -- 9. Exécution quotidienne (Worker) : une seule fois par jour
 set role anon;
+select set_config('request.headers', '{}', false) \g /dev/null
+do $$ begin perform public.relances_quotidiennes(); raise exception 'tâche planifiée lancée sans le secret du Worker';
+exception when insufficient_privilege then raise notice 'ok : tâche planifiée refusée sans le secret du Worker'; end $$;
+select set_config('request.headers', '{"x-nexia-tache": "un-autre-secret-de-32-caracteres-au-moins"}', false) \g /dev/null
+do $$ begin perform public.smarteval_expirer(); raise exception 'tâche planifiée lancée avec un faux secret';
+exception when insufficient_privilege then raise notice 'ok : tâche planifiée refusée avec un faux secret'; end $$;
+select set_config('request.headers', '{"x-nexia-tache": "cle-de-test-du-worker-0123456789abcdef"}', false) \g /dev/null
 select public.relances_quotidiennes() as q1 \gset
 select set_config('app.q1', :'q1', false) \g /dev/null
 select pg_temp.verifier(case when (current_setting('app.q1')::jsonb->>'trop_tot')::boolean then true   -- avant 6 h (Douala) : rien n'est lancé

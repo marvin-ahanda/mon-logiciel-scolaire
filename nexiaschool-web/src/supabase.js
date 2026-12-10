@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js"
 import { t, traduireErreur } from "./i18n.jsx"
+import { viderDonneesAppareil } from "./lib/viderAppareil.js"
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const cle = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -11,6 +12,10 @@ if (!url || !cle) {
 export const supabase = createClient(url, cle, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "nexiaschool.session" },
 })
+
+// Toute déconnexion (bouton, compte désactivé, session expirée, changement de compte) efface les données d'élèves gardées
+// sur l'appareil pour l'usage hors ligne.
+supabase.auth.onAuthStateChange((evenement) => { if (evenement === "SIGNED_OUT") viderDonneesAppareil() })
 
 /**
  * Session gardée sur l'appareil, utilisée seulement hors ligne : sans réseau, une session expirée ne peut pas être

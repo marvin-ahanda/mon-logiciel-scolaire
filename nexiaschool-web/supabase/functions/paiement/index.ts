@@ -218,7 +218,10 @@ export async function traiter(req) {
   const action = new URL(req.url).pathname.replace(/\/+$/, "").split("/").pop()
   try {
     if (action === "webhook") return json(await webhook(req))
-    if (action === "rappels") return json(await rappels())          // sans danger : n'envoie que les rappels dus, une fois par jour
+    if (action === "rappels") {                                       // réservé au Worker planifié (secret x-nexia-tache)
+      if (!(await rpc("tache_autorisee", { p_cle: req.headers.get("x-nexia-tache") || "" }))) return json({ erreur: "Tâche réservée au service de maintenance." }, 403)
+      return json(await rappels())
+    }
     const jeton = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "")
     if (!jeton || jeton === CLE_PUBLIQUE) return json({ erreur: "Connexion requise." }, 401)
     if (action === "creer") return json(await creer(req, jeton))

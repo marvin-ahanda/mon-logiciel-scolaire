@@ -5,6 +5,8 @@
 # Secrets à créer une fois dans GitHub (Settings > Secrets and variables > Actions) :
 #   CLOUDFLARE_API_TOKEN  : jeton d'API Cloudflare avec les droits « Cloudflare Pages : Edit » et « Workers Scripts : Edit »
 #   CLOUDFLARE_ACCOUNT_ID : identifiant du compte Cloudflare
+#   NEXIA_TACHES          : secret du Worker planifié (en-tête x-nexia-tache) ; seule son empreinte SHA-256 est enregistrée en base
+#                           (table taches_cles, migration 0081). Sans lui, les tâches planifiées sont refusées.
 # Variable facultative (même page, onglet « Variables ») :
 #   VITE_IMAGES_CLOUDFLARE = 1 : photos et logos compressés par Cloudflare Images (domaine propre avec « Image Transformations » activé)
 name: Cloudflare
@@ -60,3 +62,13 @@ jobs:
       - name: Worker planifié (maintien de Supabase)
         if: env.PUBLIER != 'non'
         run: npx wrangler deploy --config workers/maintien/wrangler.toml
+      - name: Secret du Worker planifié
+        if: env.PUBLIER != 'non'
+        env:
+          NEXIA_TACHES: ${{ secrets.NEXIA_TACHES }}
+        run: |
+          if [ -z "$NEXIA_TACHES" ]; then
+            echo "::warning::Secret NEXIA_TACHES absent : les tâches planifiées seront refusées par la base."
+          else
+            printf '%s' "$NEXIA_TACHES" | npx wrangler secret put NEXIA_TACHES --config workers/maintien/wrangler.toml
+          fi

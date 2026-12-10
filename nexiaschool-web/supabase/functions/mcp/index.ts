@@ -722,8 +722,10 @@ async function mcp(req) {
   try { corps = await req.json() } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON invalide" } }, 400) }
   const messages = Array.isArray(corps) ? corps : [corps]
   const parent = cle.startsWith("nxa_") || cle.startsWith("nxe_") || cle.startsWith("nxd_")
-  // assistants des parents et des enseignants indépendants : lots limités à 10 messages, traités l'un après l'autre (limite d'appels respectée)
-  if (parent && messages.length > 10) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "10 messages au plus par lot." } }, 400)
+  // tous les lots sont limités à 10 messages (un lot ne doit pas contourner la limite d'appels ni saturer le serveur) ;
+  // ceux des parents, des enseignants indépendants et des délégations sont traités l'un après l'autre
+  if (messages.length > 10) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "10 messages au plus par lot." } }, 400)
+  if (!messages.length) return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Lot vide." } }, 400)
   try {
     const reponses = (parent
       ? await messages.reduce(async (acc, m) => [...(await acc), await traiterMessage(m, cle)], Promise.resolve([]))

@@ -15,6 +15,7 @@ select public.smarteval_demarrer(:'jf', jsonb_build_object('nom', 'Ngono', 'pren
 reset role;
 update public.smarteval_tentatives set debut = now() - interval '20 minutes', expire_le = now() - interval '1 minute' where evaluation_id = :'evf';
 -- le travailleur horaire clôture toutes les tentatives, même si l'une d'elles posait problème
+select set_config('request.headers', '{"x-nexia-tache": "cle-de-test-du-worker-0123456789abcdef"}', false) \g /dev/null
 select pg_temp.verifier(public.smarteval_expirer() >= 2, 'travailleur horaire : les deux compositions expirées sont clôturées (aucune erreur bloquante)');
 select pg_temp.verifier((select count(*) from public.soumissions where evaluation_id = :'evf') = 2
   and (select note20 from public.soumissions where evaluation_id = :'evf' and nom = 'MBALLA') = 10,

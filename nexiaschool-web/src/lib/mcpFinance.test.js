@@ -38,4 +38,16 @@ describe("MCP : assistant financier", () => {
     const noms = r.result.tools.map((o) => o.name)
     for (const interdit of ["annuler_paiement", "valider_depense", "virement", "payer_paie", "modifier_facture"]) expect(noms.some((n) => n.includes(interdit))).toBe(false)
   })
+  it("limite aussi les lots d'une clé d'établissement à 10 messages", async () => {
+    const requete = (corps) => new Request("https://exemple.test/mcp", {
+      method: "POST", headers: { Authorization: `Bearer ${CLE}`, "Content-Type": "application/json" }, body: JSON.stringify(corps) })
+    const lot = (n) => Array.from({ length: n }, (_, k) => ({ jsonrpc: "2.0", id: k, method: "ping" }))
+    const trop = await traiter(requete(lot(11)))
+    expect(trop.status).toBe(400)
+    expect((await trop.json()).error.message).toMatch(/10 messages/)
+    expect(appels).toEqual([])
+    const ok = await (await traiter(requete(lot(10)))).json()
+    expect(ok).toHaveLength(10)
+    expect((await traiter(requete([]))).status).toBe(400)
+  })
 })

@@ -81,6 +81,7 @@ select (public.automatisation_enregistrer('{"action": "rapport_impayes", "parame
 reset role;
 update public.automatisations set prochaine_execution = now() - interval '1 minute' where id = :'auto_c';
 set role anon;
+select set_config('request.headers', '{"x-nexia-tache": "cle-de-test-du-worker-0123456789abcdef"}', false) \g /dev/null
 select public.automatisations_executer() as exec_h \gset
 reset role;
 select pg_temp.verifier((select count(*) from public.automatisations_rapports where automatisation_id = :'auto_c' and contenu ? 'eleves_non_en_regle') = 1
