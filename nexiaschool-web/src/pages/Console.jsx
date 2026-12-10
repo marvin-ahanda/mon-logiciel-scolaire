@@ -200,7 +200,7 @@ function FicheEtablissement() {
     try {
       await rpc("console_supprimer_etablissement", { p_id: e.id, p_confirmation: confirmation })
       const { data, error } = await supabase.functions.invoke("console-fichiers", { body: { etablissement_id: e.id } })
-      const fichiers = error ? " Les fichiers (photos, logo) n'ont pas pu être effacés : relancez plus tard." :
+      const fichiers = error ? " Les fichiers (photos, logo, signatures, justificatifs, supports, pièces jointes) n'ont pas pu être effacés : relancez plus tard." :
         ` ${Object.values(data?.fichiers_supprimes || {}).reduce((s, n) => s + n, 0)} fichier(s) effacé(s).`
       naviguer("/console/etablissements", { state: { message: `« ${e.nom} » a été supprimé définitivement.${fichiers}` } })
     } catch (x) { setMsg({ erreur: x.message }); setEnvoi(false) }
