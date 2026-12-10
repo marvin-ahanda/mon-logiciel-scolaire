@@ -7,6 +7,9 @@ import { LangueProvider, langueCourante, preparerLangue } from "./i18n.jsx"
 import { normaliser } from "./lib/seo-pages.js"
 import { demanderStockagePersistant } from "./lib/stockageLocal.js"
 import { sessionLocale } from "./supabase.js"
+import { installerSignalement } from "./lib/signalement.js"
+
+installerSignalement()
 
 // Page publique pré-rendue (data-chemin) : React reprend le HTML déjà affiché (hydratation) si l'adresse est la même et que le
 // visiteur n'a pas de session (rendu identique à celui du build). Sinon (utilisateur connecté, autre adresse), rendu normal.

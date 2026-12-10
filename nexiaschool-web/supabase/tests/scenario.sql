@@ -417,4 +417,5 @@ reset role;
 \ir scenario_collaborateurs_code.sql
 \ir scenario_console_comptes.sql
 \ir scenario_synthese_campagne_locale.sql
+\ir scenario_exploitation.sql
 \echo SCÉNARIO TERMINÉ

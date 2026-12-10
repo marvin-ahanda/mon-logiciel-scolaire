@@ -15,8 +15,39 @@ function erreurCourte(v) {
   }
 }
 
+// --- Historique des modifications d'une grille (administration seulement : anciennes valeurs, auteur, date) ---
+function HistoriqueNotes({ attribution, sequence, eleves, personnels }) {
+  const [ouvert, setOuvert] = useState(false)
+  const [lignes, erreur] = useDonnees(async () => !ouvert ? null : verifier(await supabase.from("notes_historique")
+    .select("id, inscription_id, ancienne, nouvelle, action, par, le").eq("attribution_id", attribution.id).eq("sequence_id", sequence.id)
+    .order("le", { ascending: false }).limit(300)), [ouvert])
+  const noms = useMemo(() => new Map(eleves.map((i) => [i.id, nomComplet(i.eleves)])), [eleves])
+  const valeur = (v) => v === null || v === undefined ? "—" : note(Number(v))
+  return (
+    <div className="mt-3" style={{ maxWidth: 860 }}>
+      <button type="button" className="btn btn-sm btn-outline-secondary" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>
+        {ouvert ? t("Masquer l'historique des modifications") : t("Historique des modifications")}</button>
+      {ouvert && <div className="mt-2">
+        <Alerte>{erreur}</Alerte>
+        {!lignes ? !erreur && <Chargement /> : !lignes.length
+          ? <p className="small text-muted mb-0">{t("Aucune note de cette liste n'a été modifiée ou effacée après sa première saisie.")}</p>
+          : <div className="card"><div className="table-responsive"><table className="table table-sm align-middle mb-0">
+            <caption className="small px-2">{t("Notes modifiées ou effacées après leur première saisie (300 dernières).")}</caption>
+            <thead className="table-light"><tr><th>{t("Date")}</th><th>{t("Élève")}</th><th>{t("Ancienne")}</th><th>{t("Nouvelle")}</th><th>{t("Par")}</th></tr></thead>
+            <tbody>{lignes.map((l) => { const p = personnels?.get(l.par); return (
+              <tr key={l.id}><td className="small text-nowrap">{date(l.le)} {new Date(l.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</td>
+                <td>{noms.get(l.inscription_id) || t("Élève retiré de la classe")}</td>
+                <td>{valeur(l.ancienne)}</td>
+                <td>{l.action === "suppression" ? <span className="text-danger">{t("effacée")}</span> : valeur(l.nouvelle)}</td>
+                <td className="small">{p ? nomComplet(p) : l.par ? t("Autre compte") : t("Système")}</td></tr>) })}</tbody>
+          </table></div></div>}
+      </div>}
+    </div>
+  )
+}
+
 // --- Grille d'une matière pour une séquence (remontée à chaque changement de choix : jamais de grille périmée) ---
-function Grille({ attribution, sequence, exercice, onModifie }) {
+function Grille({ attribution, sequence, exercice, onModifie, personnels }) {
   const { profil } = useSession()
   const [grille, erreurGrille, rafraichir] = useDonnees(async () => {
     const [inscriptions, notes] = await Promise.all([
@@ -151,6 +182,7 @@ function Grille({ attribution, sequence, exercice, onModifie }) {
       {!verrou && <p className="small text-muted mt-1 mb-0">{t(
         "Virgule ou point acceptés (ex. 12,5). Case vide = pas de note. Touche Entrée : élève suivant."
       )}</p>}
+      {personnels && <HistoriqueNotes attribution={attribution} sequence={sequence} eleves={grille.eleves} personnels={personnels} />}
     </form>
   );
 }
@@ -233,7 +265,7 @@ export default function Saisie() {
           {attribution && estAdmin && (
             <p className="small text-muted mb-2">{t("Enseignant : ")}{prof ? nomComplet(prof) : t("aucun (seule l'administration peut saisir)")}</p>)}
           {attribution && sequence
-            ? <Grille key={`${attribution.id}|${sequence.id}`} attribution={attribution} sequence={sequence} exercice={exercice} onModifie={setModifie} />
+            ? <Grille key={`${attribution.id}|${sequence.id}`} attribution={attribution} sequence={sequence} exercice={exercice} onModifie={setModifie} personnels={estAdmin ? ref.personnels : null} />
             : classeId && matieres.length > 0 && <p className="text-muted">{t("Choisissez la matière pour afficher la liste des élèves.")}</p>}
         </>
       )}

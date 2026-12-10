@@ -6,7 +6,7 @@ import { comparerNoms, date, nomComplet } from "../lib/format.js"
 import { adressesPhotos, envoyerPhoto } from "../lib/photos.js"
 import { differee, imageOptimisee } from "../lib/images.js"
 import { useSession } from "../Session.jsx"
-import { supabase, toutCharger, verifier } from "../supabase.js"
+import { rpc, supabase, toutCharger, verifier } from "../supabase.js"
 import { enAttente, envoyer, EVENEMENT_HORS_LIGNE, nouvelIdentifiant } from "../lib/horsLigne.js"
 import { t } from "../i18n.jsx"
 
@@ -18,6 +18,17 @@ const PAR_PAGE = 100
 
 // sexe vide par défaut : choix obligatoire (aucune présélection « Fille »)
 const VIDE = { matricule: "", nom: "", prenom: "", sexe: "", date_naissance: "", lieu_naissance: "", telephone_parent: "", classe_id: "", redoublant: false, nouveau: true }
+
+/** Télécharge toutes les données d'un élève (fichier JSON lisible), pour répondre à une demande d'accès de la famille. */
+async function exporterDonnees(e) {
+  try {
+    const donnees = await rpc("eleve_donnees", { p_eleve: e.id })
+    const url = URL.createObjectURL(new Blob([JSON.stringify(donnees, null, 2)], { type: "application/json" }))
+    const a = document.createElement("a"); a.href = url
+    a.download = `donnees-${String(e.matricule || "eleve").replace(/[^\w-]+/g, "_")}.json`
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000)
+  } catch (err) { alert(err.message) }
+}
 
 export default function Eleves() {
   const { exercice, etablissement } = useSession()
@@ -115,6 +126,7 @@ export default function Eleves() {
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <h1 className="h3 m-0">{t("Élèves")}</h1>
         {!edition && <div className="d-flex flex-wrap gap-2"><Link className="btn btn-outline-success" to="/eleves/codes-parents">{t("Codes d'accès des parents")}</Link>
+          <Link className="btn btn-outline-secondary" to="/eleves/conservation">{t("Anciens élèves")}</Link>
           <button className="btn btn-primary" onClick={() => ouvrir(null)}>{t("+ Nouvel élève")}</button></div>}
       </div>
       {estErreurCapacite(erreur) ? <ErreurCapacite message={erreur} onFermer={() => setErreur("")} /> : <Alerte onFermer={() => setErreur("")}>{erreur}</Alerte>}<Alerte type="info" onFermer={() => setInfo("")}>{info}</Alerte>
@@ -151,7 +163,9 @@ export default function Eleves() {
               )}</div></div>
           </div>
           <div className="d-flex gap-2 mt-3"><button className="btn btn-primary" disabled={envoi}>{envoi ? t("Enregistrement…") : t("Enregistrer")}</button>
-            <button type="button" className="btn btn-outline-secondary" onClick={() => setEdition(null)}>{t("Annuler")}</button></div>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setEdition(null)}>{t("Annuler")}</button>
+            {edition.id && <button type="button" className="btn btn-outline-dark ms-auto" onClick={() => exporterDonnees(edition)}
+              title={t("Toutes les données de l'élève (identité, scolarité, notes, absences, paiements, courriers), pour répondre à une demande de la famille")}>{t("Exporter ses données")}</button>}</div>
         </form>
       )}
       <div className="d-flex flex-wrap gap-2 mb-2">

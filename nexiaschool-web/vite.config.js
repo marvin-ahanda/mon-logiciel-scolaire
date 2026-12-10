@@ -42,6 +42,8 @@ function serviceWorker() {
 
 export default defineConfig({
   base: BASE,
+  // version affichée dans les signalements d'erreurs (date et heure du build)
+  define: { __NEXIA_VERSION__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
   plugins: [react(), serviceWorker()],
   // « @/ » désigne src/ (chemins des composants ui : @/components/ui/…, @/lib/utils.js)
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },

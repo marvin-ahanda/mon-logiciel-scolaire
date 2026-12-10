@@ -527,6 +527,63 @@ function Journal() {
   )
 }
 
+const NOMS_TACHES = { site: "Site en ligne (nexiaschool.com)", relances: "Relances quotidiennes", automatisations: "Automatisations",
+  alertes_institution: "Alertes des institutions", smarteval: "SmartEval (expiration)", rappels: "Rappels de paiement" }
+
+/** Surveillance : état des tâches planifiées et du site (journalisé par le Worker horaire) et erreurs remontées par les navigateurs. */
+function Surveillance() {
+  const [jours, setJours] = useState(7)
+  const [etat, erreurEtat, recharger] = useDonnees(() => rpc("console_surveillance"), [])
+  const [erreurs, erreurListe] = useDonnees(() => rpc("console_erreurs", { p_jours: jours }), [jours])
+  const [ouverte, setOuverte] = useState(null)
+  if (!etat) return <><Alerte>{erreurEtat}</Alerte>{!erreurEtat && <Chargement />}</>
+  const alertes = etat.taches.filter((x) => x.alerte)
+  return (
+    <>
+      <p className="small text-muted">Chaque heure, le Worker planifié vérifie le site et exécute les tâches automatiques ; chaque passage est noté ici.
+        Une tâche est en alerte si elle n'a pas réussi depuis 2 h (26 h pour les tâches quotidiennes).</p>
+      {!etat.taches.length
+        ? <div className="alert alert-warning">Aucun passage du Worker planifié n'a encore été enregistré. Vérifiez qu'il est déployé et que sa clé de tâches est installée.</div>
+        : alertes.length
+          ? <div className="alert alert-danger" role="alert"><strong>{alertes.length} point(s) en alerte :</strong> {alertes.map((x) => NOMS_TACHES[x.nom] || x.nom).join(", ")}.</div>
+          : <div className="alert alert-success">Tout fonctionne : chaque tâche a réussi dans les délais attendus.</div>}
+      <div className="card shadow-sm mb-4"><div className="table-responsive"><table className="table table-sm align-middle mb-0">
+        <thead className="table-light"><tr><th>Tâche</th><th>État</th><th>Dernier passage</th><th>Dernière réussite</th><th className="text-end">Échecs (24 h)</th><th>Dernière erreur</th></tr></thead>
+        <tbody>{etat.taches.map((x) => (
+          <tr key={x.nom}><td>{NOMS_TACHES[x.nom] || x.nom}</td>
+            <td>{x.alerte ? <span className="badge text-bg-danger">Alerte</span> : <span className="badge text-bg-success">OK</span>}</td>
+            <td className="small text-nowrap">{x.derniere ? dateHeure(x.derniere) : "—"}</td>
+            <td className="small text-nowrap">{x.derniere_reussite ? dateHeure(x.derniere_reussite) : "jamais"}</td>
+            <td className="text-end">{x.echecs_24h || 0}</td>
+            <td className="small text-muted text-break">{x.detail || ""}</td></tr>))}
+          {!etat.taches.length && <tr><td colSpan={6} className="text-center text-muted py-4">Aucun passage enregistré.</td></tr>}</tbody>
+      </table></div></div>
+
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h2 className="h6 mb-0 me-auto">Erreurs rencontrées par les utilisateurs <span className="text-muted fw-normal">({etat.erreurs_24h} sur 24 h)</span></h2>
+        <label htmlFor="sv-jours" className="small text-muted">Période</label>
+        <select id="sv-jours" className="form-select form-select-sm w-auto" value={jours} onChange={(e) => setJours(+e.target.value)}>
+          <option value={1}>24 heures</option><option value={7}>7 jours</option><option value={30}>30 jours</option><option value={90}>90 jours</option></select>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={recharger}>Actualiser</button>
+      </div>
+      <Alerte>{erreurListe}</Alerte>
+      {!erreurs ? !erreurListe && <Chargement /> : (
+        <div className="card shadow-sm"><div className="table-responsive"><table className="table table-sm align-middle mb-0">
+          <thead className="table-light"><tr><th>Dernière fois</th><th>Erreur</th><th>Page</th><th className="text-end">Fois</th><th>Établissement</th><th>Version</th></tr></thead>
+          <tbody>{erreurs.map((e, k) => (
+            <tr key={k} className="align-top"><td className="small text-nowrap">{dateHeure(e.derniere_le)}</td>
+              <td className="small text-break" style={{ maxWidth: 420 }}>{e.message}
+                {e.pile && <><br /><button type="button" className="btn btn-link btn-sm p-0" onClick={() => setOuverte(ouverte === k ? null : k)}>
+                  {ouverte === k ? "Masquer le détail" : "Voir le détail"}</button>
+                  {ouverte === k && <pre className="small bg-light border rounded p-2 mt-1 mb-0" style={{ whiteSpace: "pre-wrap", maxHeight: 260 }}>{e.pile}</pre>}</>}</td>
+              <td className="small">{e.page || "—"}</td><td className="text-end">{e.occurrences}</td>
+              <td className="small">{e.etablissement || "—"}</td><td className="small text-muted text-nowrap">{e.version || "—"}</td></tr>))}
+            {!erreurs.length && <tr><td colSpan={6} className="text-center text-muted py-4">Aucune erreur signalée sur la période.</td></tr>}</tbody>
+        </table></div></div>)}
+    </>
+  )
+}
+
 /** Paramètres commerciaux centralisés (une seule source de vérité, lue par la base et par l'application). */
 const CHAMPS_CONFIG = [
   ["Établissements", [["etab_prix_eleve", "Prix par élève et par an (FCFA)"], ["etab_minimum_annuel", "Minimum annuel (FCFA)"], ["etab_duree_mois", "Durée d'un abonnement (mois)"],
@@ -619,6 +676,7 @@ export default function Console() {
           <li className="nav-item"><NavLink className={onglet} to="/console/etablissements">Établissements</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/utilisateurs">Utilisateurs</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/journal">Journal</NavLink></li>
+          <li className="nav-item"><NavLink className={onglet} to="/console/surveillance">Surveillance</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/institutions">Institutions</NavLink></li>
           <li className="nav-item"><NavLink className={onglet} to="/console/configuration">Tarifs et offres</NavLink></li>
         </ul>
@@ -629,6 +687,7 @@ export default function Console() {
           <Route path="etablissements/:id" element={<FicheEtablissement />} />
           <Route path="utilisateurs" element={<Utilisateurs />} />
           <Route path="journal" element={<Journal />} />
+          <Route path="surveillance" element={<Surveillance />} />
           <Route path="institutions/*" element={<Suspense fallback={<Chargement />}><InstitutionsConsole /></Suspense>} />
           <Route path="configuration" element={<ConfigCommerciale />} />
           <Route path="*" element={<Navigate to="/console" replace />} />

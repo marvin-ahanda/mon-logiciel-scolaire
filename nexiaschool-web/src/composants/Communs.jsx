@@ -1,6 +1,7 @@
 import { Component, useEffect, useState } from "react"
 import { t } from "../i18n.jsx"
 import { ecrireMemoire, lireMemoire, reprendreAvance } from "../lib/memoireDonnees.js"
+import { signalerErreur } from "../lib/signalement.js"
 
 export function Alerte({ type = "danger", children, onFermer }) {
   if (!children) return null
@@ -95,6 +96,7 @@ export function Actualisation({ actif }) {
 export class LimiteChargement extends Component {
   constructor(p) { super(p); this.state = { erreur: null }; this.reessayer = () => location.reload() }
   static getDerivedStateFromError(erreur) { return { erreur } }
+  componentDidCatch(erreur, info) { signalerErreur(erreur, { composant: info?.componentStack }) }
   componentDidUpdate(_, avant) {
     if (this.state.erreur && !avant.erreur) window.addEventListener("online", this.reessayer, { once: true })
   }
