@@ -86,11 +86,13 @@ export function ConfidentialiteEN() {
         and any grades or roll calls entered offline until they are sent; the copy of the data is erased when you sign out.</p>
 
       <h2>10. Artificial intelligence agents (API and MCP)</h2>
-      <p>A school's administration can enable access for AI agents (Claude or others) in the Developer area; this access is
-        <strong> disabled by default</strong>. A staff member can then create an API key or authorise an application: the agent acts with the same
-        rights as their account. The data viewed by the agent (for example grades and student names) are sent to the AI provider chosen by the user,
-        under that provider's terms and the school's responsibility. Keys are stored encrypted and can be revoked, and write actions are recorded in a log
-        the administration can consult.</p>
+      <p>Each staff member can enable, for their own account only, the connection of an AI agent (Claude or others) in the “AI” section;
+        this connection is <strong>disabled by default</strong> and enabling it for one account does not enable it for others. Once the connection is
+        enabled, the user authorises the application of their choice: the agent acts with the same rights as their account, read-only unless writing
+        has been expressly authorised. The data viewed by the agent (for example grades and student names) are sent to the AI provider chosen by the
+        user, under that provider's terms and the school's responsibility. Authorisations are stored encrypted and can be revoked at any time
+        (disconnecting the assistant, or turning off the account's AI connection, which revokes them all); write actions are recorded in a log the
+        administration can consult.</p>
 
       <h2>11. Your rights</h2>
       <p>Under the applicable personal data protection laws (in particular in {EDITEUR.pays === "Cameroun" ? "Cameroon" : EDITEUR.pays} and, where it
@@ -139,9 +141,10 @@ export function ConditionsEN() {
         the service (mass automated requests, attacks), to upload unlawful content or to use the service for any purpose other than school management.</p>
 
       <h2>5. API access and AI agents</h2>
-      <p>When the administration enables AI agent access, API keys and authorisations granted to third-party applications are personal, confidential and
-        revocable. Each user is responsible for the actions taken on their behalf by the agent they connect and for checking the summaries before any
-        write. The school decides whether or not to send its data to an AI provider. It is forbidden to use the API to extract data in bulk for purposes
+      <p>AI agent connection is enabled account by account, by each user for themselves, in the “AI” section. Authorisations granted to third-party
+        applications are personal, confidential and revocable. Each user is responsible for the actions taken on their behalf by the agent they connect
+        and for checking the summaries before any write. Each user decides, for their account, whether or not to send data to an AI provider; the school,
+        as controller of its data, oversees this use by its staff. It is forbidden to use the API to extract data in bulk for purposes
         unrelated to school management or to circumvent usage limits.</p>
 
       <h2>5a. Data and ownership</h2>

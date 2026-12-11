@@ -10,7 +10,7 @@ export const EDITEUR = {
   whatsapp: "https://wa.me/237653724075",
   linkedin: "https://www.linkedin.com/company/nexiaschool/",
   pays: "Cameroun",
-  miseAJour: "2026-11-06",
+  miseAJour: "2026-12-11",
 }
 
 export const contactTexte = () => EDITEUR.contact || "l'adresse de contact indiquée par l'éditeur (en cours de publication)"

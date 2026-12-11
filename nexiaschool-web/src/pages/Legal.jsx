@@ -127,11 +127,13 @@ function ConfidentialiteFR() {
         consultées et les notes ou appels saisis hors ligne jusqu'à leur envoi ; la copie des données est effacée à la déconnexion.</p>
 
       <h2>10. Agents d'intelligence artificielle (API et MCP)</h2>
-      <p>L'administration d'un établissement peut activer l'accès des agents IA (Claude ou autre) dans la rubrique « IA » ; cet accès est
-        <strong> désactivé par défaut</strong>. Un membre du personnel peut alors activer la connexion IA de son compte et autoriser une application : l'agent agit
-        avec les mêmes droits que son compte. Les données consultées par l'agent (par exemple des notes et des noms d'élèves) sont transmises
-        au fournisseur d'IA choisi par l'utilisateur, selon les conditions de ce fournisseur, sous la responsabilité de l'établissement.
-        Les clés sont enregistrées chiffrées, révocables, et les actions d'écriture sont inscrites dans un journal consultable par l'administration.</p>
+      <p>Chaque membre du personnel peut activer, pour son seul compte, la connexion d'un agent IA (Claude ou autre) dans la rubrique « IA » ;
+        cette connexion est <strong>désactivée par défaut</strong> et l'activation d'un compte ne vaut pas pour les autres. Une fois la connexion activée,
+        l'utilisateur autorise l'application de son choix : l'agent agit avec les mêmes droits que son compte, en lecture seule sauf si l'écriture
+        a été expressément autorisée. Les données consultées par l'agent (par exemple des notes et des noms d'élèves) sont transmises au fournisseur
+        d'IA choisi par l'utilisateur, selon les conditions de ce fournisseur, sous la responsabilité de l'établissement. Les autorisations sont
+        enregistrées chiffrées et révocables à tout moment (déconnexion de l'assistant, ou désactivation de la connexion IA du compte, qui les révoque
+        toutes) ; les actions d'écriture sont inscrites dans un journal consultable par l'administration.</p>
 
       <h2>11. Vos droits</h2>
       <p>Conformément à la législation applicable en matière de protection des données personnelles (notamment au {EDITEUR.pays} et, lorsqu'il s'applique,
@@ -184,9 +186,10 @@ function ConditionsFR() {
         le service pour une autre finalité que la gestion scolaire.</p>
 
       <h2>5. Accès par API et agents IA</h2>
-      <p>Lorsque l'administration active l'accès des agents IA, les clés API et autorisations données à des applications tierces sont personnelles,
-        confidentielles et révocables. Chaque utilisateur est responsable des actions faites en son nom par l'agent qu'il connecte et de la vérification
-        des récapitulatifs avant toute écriture. L'établissement décide de transmettre ou non ses données à un fournisseur d'IA. Il est interdit d'utiliser
+      <p>La connexion des agents IA s'active compte par compte, par chaque utilisateur pour lui-même, dans la rubrique « IA ». Les autorisations
+        données à des applications tierces sont personnelles, confidentielles et révocables. Chaque utilisateur est responsable des actions faites
+        en son nom par l'agent qu'il connecte et de la vérification des récapitulatifs avant toute écriture. Chaque utilisateur décide, pour son compte,
+        de transmettre ou non des données à un fournisseur d'IA ; l'établissement, responsable de ses données, encadre cet usage par son personnel. Il est interdit d'utiliser
         l'API pour extraire massivement des données sans rapport avec la gestion scolaire ou pour contourner les limites d'utilisation.</p>
 
       <h2>5 bis. Données et propriété</h2>
