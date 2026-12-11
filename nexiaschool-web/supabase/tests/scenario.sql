@@ -418,4 +418,5 @@ reset role;
 \ir scenario_console_comptes.sql
 \ir scenario_synthese_campagne_locale.sql
 \ir scenario_exploitation.sql
+\ir scenario_statistiques_sexe_age.sql
 \echo SCÉNARIO TERMINÉ

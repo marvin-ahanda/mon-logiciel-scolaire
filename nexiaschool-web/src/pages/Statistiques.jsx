@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { NavLink, Route, Routes } from "react-router-dom"
+import { NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
 import ChoixClassePeriode from "../composants/ChoixClassePeriode.jsx"
 import { chargerClasse, resultatsPeriode } from "../lib/donneesClasse.js"
@@ -10,6 +10,7 @@ import { useSession } from "../Session.jsx"
 import { supabase, toutCharger, verifier } from "../supabase.js"
 import { t } from "../i18n.jsx"
 import ResultatsAutomatiques from "./ResultatsAutomatiques.jsx"
+import StatistiquesSexeAge from "./StatistiquesSexeAge.jsx"
 
 const pct = (v) => (v === null || v === undefined ? "—" : `${note(v)} %`)
 const n2 = (v) => (v === null || v === undefined ? "—" : note(v))
@@ -24,18 +25,26 @@ const PARALLELE_COMPARAISON = 4
 
 export default function Statistiques() {
   const onglet = ({ isActive }) => "nav-link" + (isActive ? " active" : "")
+  // les vues par sexe et âge partagent leurs filtres (année, période, classe, niveau, discipline) par l'adresse
+  const { search } = useLocation()
   return (
     <>
       <h1 className="h3 mb-3 no-print">{t("Statistiques")}</h1>
       <ul className="nav nav-tabs mb-3 no-print flex-nowrap overflow-auto">
         <li className="nav-item"><NavLink className={onglet} to="/statistiques" end>{t("Par classe")}</NavLink></li>
         <li className="nav-item"><NavLink className={onglet} to="/statistiques/comparaison">{t("Comparaison des classes")}</NavLink></li>
+        <li className="nav-item"><NavLink className={onglet} to={{ pathname: "/statistiques/sexe", search }}>{t("Par sexe")}</NavLink></li>
+        <li className="nav-item"><NavLink className={onglet} to={{ pathname: "/statistiques/age", search }}>{t("Par âge")}</NavLink></li>
+        <li className="nav-item"><NavLink className={onglet} to={{ pathname: "/statistiques/sexe-age", search }}>{t("Sexe × âge")}</NavLink></li>
         <li className="nav-item"><NavLink className={onglet} to="/statistiques/effectifs">{t("Effectifs par sexe et âge")}</NavLink></li>
         <li className="nav-item"><NavLink className={onglet} to="/statistiques/resultats">{t("Résultats automatiques")}</NavLink></li>
       </ul>
       <Routes>
         <Route index element={<ChoixClassePeriode>{(c, p) => <ParClasse key={c.id + p.code} classe={c} periode={p} />}</ChoixClassePeriode>} />
         <Route path="comparaison" element={<Comparaison />} />
+        <Route path="sexe" element={<StatistiquesSexeAge vue="sexe" />} />
+        <Route path="age" element={<StatistiquesSexeAge vue="age" />} />
+        <Route path="sexe-age" element={<StatistiquesSexeAge vue="croise" />} />
         <Route path="effectifs" element={<Effectifs />} />
         <Route path="resultats" element={<ResultatsAutomatiques />} />
       </Routes>

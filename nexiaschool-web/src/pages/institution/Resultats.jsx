@@ -11,10 +11,26 @@ import { usePeriode } from "./Periode.jsx"
 import { t } from "../../i18n.jsx"
 import { Barres, Courbes, Tuiles } from "../pv/Graphiques.jsx"
 import { libelleCourt, libellePeriode } from "../ResultatsAutomatiques.jsx"
+import StatistiquesSexeAge from "../StatistiquesSexeAge.jsx"
 
 const n2 = (v) => (v === null || v === undefined ? "—" : note(v))
 
-export default function ResultatsDelegation({ membre, regional }) {
+/** Résultats scolaires : résultats par classe et niveau (ci-dessous) ou statistiques de réussite par sexe et âge (0083). */
+export default function ResultatsDelegation(props) {
+  const [analyse, setAnalyse] = useState("resultats")
+  const onglet = (k, l) => <li className="nav-item"><button type="button" className={`nav-link ${analyse === k ? "active" : ""}`} aria-current={analyse === k} onClick={() => setAnalyse(k)}>{t(l)}</button></li>
+  return (
+    <>
+      <ul className="nav nav-tabs mb-3 no-print">{onglet("resultats", "Résultats par établissement et niveau")}{onglet("demo", "Par sexe et âge")}</ul>
+      {analyse === "demo" ? <>
+        <h1 className="h4">{t("Résultats scolaires par sexe et par âge")}</h1>
+        <p className="small text-muted">{t("Calculés automatiquement à partir des résultats des établissements de votre périmètre (aucune saisie). Agrégats pondérés par les effectifs, petits groupes masqués.")}</p>
+        <StatistiquesSexeAge mode="delegation" />
+      </> : <ResultatsClassiques {...props} />}
+    </>)
+}
+
+function ResultatsClassiques({ membre, regional }) {
   // Résultats trimestriels : même période de travail que les autres rubriques (Periode.jsx) ; la changer ici la change partout.
   const travail = usePeriode()
   const commune = travail.periode && ["t1", "t2", "t3"].includes(travail.periode.periode) ? travail.periode : null
