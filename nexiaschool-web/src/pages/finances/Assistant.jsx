@@ -31,7 +31,7 @@ export default function Assistant() {
           <section className="card mb-3"><div className="card-body">
             <h2 className="h6">{t("Comment ça marche")}</h2>
             <ol className="small mb-2">
-              <li>{t("Activez la connexion IA de votre compte et créez une clé (ou connectez votre application) dans la rubrique « IA et API ».")} <Link to="/developpeur">{t("Ouvrir « IA et API »")}</Link></li>
+              <li>{t("Activez la connexion IA de votre compte et connectez votre assistant dans la rubrique « IA ».")} <Link to="/developpeur">{t("Ouvrir « IA »")}</Link></li>
               <li>{t("Ajoutez le serveur NexIA School à votre IA (Claude, ChatGPT ou tout client compatible MCP) avec cette adresse :")} <code className="user-select-all">{URL_MCP}</code></li>
               <li>{t("Posez vos questions en langage naturel : l'IA appelle les outils finance_* et répond à partir des chiffres calculés par NexIA.")}</li>
             </ol>

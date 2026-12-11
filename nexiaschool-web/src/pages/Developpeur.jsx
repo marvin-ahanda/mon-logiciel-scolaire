@@ -1,38 +1,37 @@
+// Rubrique « IA » de l'établissement (même logique que la rubrique « IA » des délégations) : chaque personnel active la
+// connexion pour son compte, puis connecte son assistant (Claude, ChatGPT, Grok…) par l'adresse de connexion (OAuth),
+// avec ses seuls droits. Exemples de demandes, assistants connectés (déconnexion) et dernières actions.
+// Les anciennes clés personnelles restent valables côté serveur mais ne sont plus proposées ni affichées ici ;
+// désactiver la connexion IA du compte les révoque toutes, avec les applications.
 import { useState } from "react"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
-import { dateHeure, nomComplet } from "../lib/format.js"
+import { Copier } from "../composants/Copier.jsx"
+import { date, dateHeure, nomComplet } from "../lib/format.js"
 import { URL_MCP } from "../lib/retour.js"
 import { useSession } from "../Session.jsx"
 import { rpc, supabase, verifier } from "../supabase.js"
 import { t } from "../i18n.jsx"
 
-function Copier({ texte, libelle = t("Copier") }) {
-  const [fait, setFait] = useState(false)
-  return (
-    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => navigator.clipboard?.writeText(texte).then(() => { setFait(true); setTimeout(() => setFait(false), 1500) })}>
-      {fait ? t("Copié ✓") : libelle}</button>
-  );
+const EXEMPLES_IA = [
+  ["Consulter", ["« Quels élèves de 4e A sont en difficulté ce trimestre ? »", "« Résume les résultats de la 3e B en mathématiques et compare-les à la séquence précédente. »", "« Montre-moi le bulletin de BELLA Christelle. »"]],
+  ["Saisir à votre place", ["« Saisis ces notes de la séquence 2 en 4e A (je te les dicte ou je t'envoie la photo du relevé). »", "« Fais l'appel de la 5e C : ABENA et NKODO sont absents. »"]],
+  ["Discipline et courrier", ["« Quels élèves ont dépassé le seuil d'absences ce mois-ci ? »", "« Lis les derniers courriers des parents et propose une réponse. »"]],
+  ["SmartEval et finances (selon vos droits)", ["« Quelles notions ma classe n'a pas acquises dans la dernière évaluation SmartEval ? »", "« Où en sont les paiements de la scolarité ce mois-ci ? »"]],
+]
+const DEMANDES_IA = {
+  saisir_notes: "Saisie de notes", enregistrer_appel: "Appel du jour", ajouter_eleve: "Ajout d'un élève", enregistrer_paiement: "Enregistrement d'un paiement",
+  enregistrer_frais: "Enregistrement de frais", ajouter_personnel: "Ajout d'un membre du personnel", definir_seuils_discipline: "Seuils de discipline",
+  definir_criteres_decision: "Critères de décision", repondre_courrier: "Réponse à un courrier", importer_donnees: "Import de données",
 }
-
-function Bloc({ texte }) {
-  return <div className="position-relative"><pre className="bg-dark text-light rounded p-3 small mb-2" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{texte}</pre>
-    <div className="position-absolute top-0 end-0 m-2"><Copier texte={texte} /></div></div>
-}
-
-const configurations = (cle) => ({
-  claudeCode: `claude mcp add --transport http nexiaschool ${URL_MCP} --header "Authorization: Bearer ${cle}"`,
-  json: JSON.stringify({ mcpServers: { nexiaschool: { type: "http", url: URL_MCP, headers: { Authorization: `Bearer ${cle}` } } } }, null, 2),
-})
+const demandeIa = (outil) => t(DEMANDES_IA[outil] || "Demande de votre assistant")
 
 export default function Developpeur() {
   const { estAdmin, profil, recharger } = useSession()
-  const [msg, setMsg] = useState({}), [nouvelle, setNouvelle] = useState(null)
-  const [f, setF] = useState({ nom: "", ecriture: false, jours: 90 })
+  const [msg, setMsg] = useState({})
   const [d, erreur, rafraichir] = useDonnees(async () => ({
-    cles: verifier(await supabase.from("cles_api").select("id, personnel_id, nom, prefixe, ecriture, expire_le, cree_le, derniere_utilisation, revoquee_le").order("cree_le", { ascending: false })),
-    applis: verifier(await supabase.from("jetons_oauth").select("id, personnel_id, ecriture, cree_le, derniere_utilisation, revoque_le, rafraichissement_expire_le, oauth_clients(nom)")
+    applis: verifier(await supabase.from("jetons_oauth").select("id, personnel_id, ecriture, cree_le, derniere_utilisation, client_id, oauth_clients(nom)")
       .is("revoque_le", null).gt("rafraichissement_expire_le", new Date().toISOString()).order("cree_le", { ascending: false })),
-    journal: verifier(await supabase.from("journal_api").select("*").order("cree_le", { ascending: false }).limit(30)),
+    journal: verifier(await supabase.from("journal_api").select("id, personnel_id, outil, cree_le").order("cree_le", { ascending: false }).limit(15)),
     noms: new Map(verifier(await supabase.from("personnels").select("id, nom, prenom")).map((p) => [p.id, nomComplet(p)])),
   }), [profil?.ia_active])
 
@@ -41,116 +40,72 @@ export default function Developpeur() {
     try { await f(); rafraichir(); if (ok) setMsg({ ok }) } catch (e) { setMsg({ erreur: e.message }) }
   }
   const activer = (v) => {
-    if (!v && !confirm(t(
-      "Désactiver la connexion IA de votre compte ? Vos clés et vos applications autorisées seront révoquées."
-    ))) return
+    if (!v && !confirm(t("Désactiver la connexion IA de votre compte ? Tous les assistants connectés à votre compte seront déconnectés."))) return
     action(async () => { await rpc("definir_ia_personnelle", { p_active: v }); await recharger() },
-      v ? t("Connexion IA activée pour votre compte.") : t("Connexion IA désactivée : vos clés et applications sont révoquées."))
+      v ? t("Connexion IA activée pour votre compte : suivez les trois étapes pour connecter votre assistant.") : t("Connexion IA désactivée : vos assistants sont déconnectés."))
   }
-  const creer = (e) => { e.preventDefault(); action(async () => { setNouvelle({ ...(await rpc("creer_cle_api", { p_nom: f.nom, p_ecriture: f.ecriture, p_jours: Number(f.jours) })), nom: f.nom }); setF({ ...f, nom: "" }) }) }
-  const revoquerCle = (k) => confirm(t(
-    "Révoquer la clé « {v0} » ? Les agents qui l'utilisent perdront l'accès.",
-    {
-      v0: k.nom
-    }
-  )) && action(() => rpc("revoquer_cle_api", { p_id: k.id }), t("Clé révoquée."))
-  const revoquerAppli = (j) => confirm(t("Retirer l'accès de cette application ?")) && action(() => rpc("revoquer_jeton_oauth", { p_id: j.id }), t("Accès retiré."))
+  const deconnecter = (a) => confirm(t("Déconnecter cet assistant ? Il ne pourra plus accéder à l'espace de l'établissement."))
+    && action(async () => { for (const id of a.ids) await rpc("revoquer_jeton_oauth", { p_id: id }) }, t("Assistant déconnecté : il n'a plus accès à l'espace."))
 
-  if (!d) return <><Alerte>{erreur}</Alerte><Chargement /></>
+  if (!d) return <><Alerte>{erreur}</Alerte>{!erreur && <Chargement />}</>
   const actif = !!profil?.ia_active
+  // une ligne par assistant et par personne (les jetons successifs d'une même application sont regroupés)
+  const connectes = Object.values(d.applis.reduce((acc, j) => {
+    const k = `${j.personnel_id}|${j.client_id}`
+    const a = acc[k] ||= { cle: k, ids: [], nom: j.oauth_clients?.nom || t("Assistant"), personnel_id: j.personnel_id, ecriture: false, cree_le: j.cree_le, dernier: null }
+    a.ids.push(j.id); a.ecriture ||= j.ecriture
+    if (j.cree_le < a.cree_le) a.cree_le = j.cree_le
+    if (j.derniere_utilisation && (!a.dernier || j.derniere_utilisation > a.dernier)) a.dernier = j.derniere_utilisation
+    return acc
+  }, {}))
   return (
     <>
-      <h1 className="h3 mb-1">{t("Espace développeur")}</h1>
-      <p className="text-muted mb-3">{t(
-        "Connectez NexIA School à Claude ou à un autre agent IA (protocole MCP) pour consulter les résultats, préparer des analyses, saisir des notes ou faire l'appel en langage naturel."
-      )}</p>
+      <h1 className="h4">{t("IA")}</h1>
+      <p className="small">{t("Posez vos questions à votre assistant d'IA (Claude, ChatGPT, Grok…) en langage courant : il consulte l'espace de l'établissement avec vos droits et peut agir pour vous.")}</p>
       <Alerte>{msg.erreur}</Alerte><Alerte type="success">{msg.ok}</Alerte>
       <div className={`card mb-3 connexion-ia ${actif ? "border-success" : "border-warning"}`}><div className="card-body">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div><h2 className="h6 mb-1">{t("Connexion IA de mon compte : ")}{actif ? <span className="text-success">{t("activée")}</span> : <span className="text-warning">{t("désactivée")}</span>}</h2>
-            <p className="small text-muted mb-0">{t(
-              "Cette activation ne vaut que pour votre compte : l'IA que vous connecterez (Claude, Grok…) agira avec vos seuls droits. Les données qu'elle consulte (notes, noms d'élèves mineurs) sont transmises au fournisseur d'IA que vous choisissez. Chaque action d'écriture est inscrite au journal."
-            )}</p></div>
+            <p className="small text-muted mb-0">{t("Cette activation ne vaut que pour votre compte : votre assistant agira avec vos seuls droits. Activez-la avant de connecter votre assistant.")}</p></div>
           <button className={`btn ${actif ? "btn-outline-danger" : "btn-success"}`} onClick={() => activer(!actif)}>{actif ? t("Désactiver") : t("Activer pour mon compte")}</button>
         </div>
       </div></div>
-      {(actif || estAdmin) && (
-        <>
-          {actif && <div className="row g-3 mb-3">
-            <div className="col-lg-6"><div className="card h-100"><div className="card-body">
-              <h2 className="h6">{t("Connecter Claude.ai (sans clé)")}</h2>
-              <ol className="small mb-2">
-                <li>{t("Dans Claude : ")}<strong>{t("Paramètres → Connecteurs → Ajouter un connecteur personnalisé")}</strong>.</li>
-                <li>{t("Nom : ")}<code>NexIA School</code>{t(" ; adresse : ")}<code>{URL_MCP}</code> <Copier texte={URL_MCP} /></li>
-                <li>{t("Cliquez sur ")}<strong>{t("Se connecter")}</strong>{t(
-                  " : NexIA School vous demande votre accord (lecture seule ou lecture et écriture)."
-                )}</li>
-              </ol>
-              <p className="small text-muted mb-0">{t(
-                "Vos droits sont ceux de votre compte : un enseignant ne voit et ne note que ses classes et ses matières."
-              )}</p>
-            </div></div></div>
-            <div className="col-lg-6"><div className="card h-100"><div className="card-body">
-              <h2 className="h6">{t("Créer une clé API (Claude Code, autres agents)")}</h2>
-              <form className="row g-2 align-items-end" onSubmit={creer}>
-                <div className="col-12"><label className="form-label small" htmlFor="kn">{t("Nom de la clé")}</label>
-                  <input className="form-control" id="kn" required maxLength={80} placeholder={t("ex. Claude Code — ordinateur du bureau")} value={f.nom} onChange={(e) => setF({ ...f, nom: e.target.value })} /></div>
-                <div className="col-sm-6"><label className="form-label small" htmlFor="kd">{t("Droits")}</label>
-                  <select className="form-select" id="kd" value={f.ecriture ? "1" : "0"} onChange={(e) => setF({ ...f, ecriture: e.target.value === "1" })}>
-                    <option value="0">{t("Lecture seule")}</option><option value="1">{t("Lecture et écriture")}</option></select></div>
-                <div className="col-sm-6"><label className="form-label small" htmlFor="kj">{t("Expiration")}</label>
-                  <select className="form-select" id="kj" value={f.jours} onChange={(e) => setF({ ...f, jours: e.target.value })}>
-                    <option value={30}>{t("30 jours")}</option><option value={90}>{t("90 jours")}</option><option value={365}>{t("1 an")}</option><option value={0}>{t("Jamais")}</option></select></div>
-                <div className="col-12"><button className="btn btn-primary">{t("Créer la clé")}</button></div>
-              </form>
-            </div></div></div>
-          </div>}
-
-          {nouvelle && (
-            <div className="card border-warning mb-3"><div className="card-body">
-              <h2 className="h6">{t("Clé « ")}{nouvelle.nom}{t(" » créée")}</h2>
-              <div className="alert alert-warning small py-2">{t(
-                "Copiez-la maintenant : elle ne sera plus jamais affichée. Ne la partagez pas et ne la publiez nulle part."
-              )}</div>
-              <Bloc texte={nouvelle.cle} />
-              <p className="small fw-semibold mb-1 mt-3">{t("Claude Code :")}</p><Bloc texte={configurations(nouvelle.cle).claudeCode} />
-              <p className="small fw-semibold mb-1">{t("Autres agents (configuration MCP) :")}</p><Bloc texte={configurations(nouvelle.cle).json} />
-              <button className="btn btn-outline-secondary btn-sm" onClick={() => setNouvelle(null)}>{t("Terminé")}</button>
-            </div></div>
-          )}
-
-          <div className="card mb-3"><div className="card-header fw-semibold">{estAdmin ? t("Clés API de l'établissement") : t("Mes clés API")}</div>
-            <div className="table-responsive"><table className="table table-sm align-middle mb-0">
-              <thead className="table-light"><tr><th>{t("Nom")}</th><th>{t("Clé")}</th>{estAdmin && <th>{t("Propriétaire")}</th>}<th>{t("Droits")}</th><th>{t("Expire")}</th><th>{t("Dernière utilisation")}</th><th>{t("État")}</th><th /></tr></thead>
-              <tbody>{d.cles.map((k) => { const expiree = k.expire_le && new Date(k.expire_le) < new Date(); return (
-                <tr key={k.id} className={k.revoquee_le || expiree ? "text-muted" : ""}><td>{k.nom}</td><td className="font-monospace small">{k.prefixe}…</td>
-                  {estAdmin && <td className="small">{d.noms.get(k.personnel_id)}</td>}
-                  <td>{k.ecriture ? <span className="badge text-bg-warning">{t("Lecture et écriture")}</span> : <span className="badge text-bg-light border">{t("Lecture")}</span>}</td>
-                  <td className="small">{k.expire_le ? dateHeure(k.expire_le) : "jamais"}</td><td className="small">{dateHeure(k.derniere_utilisation)}</td>
-                  <td className="small">{k.revoquee_le ? t("révoquée") : expiree ? t("expirée") : "active"}</td>
-                  <td className="text-end">{!k.revoquee_le && !expiree && (estAdmin || k.personnel_id === profil.id) && <button className="btn btn-sm btn-outline-danger" onClick={() => revoquerCle(k)}>{t("Révoquer")}</button>}</td></tr>
-              ); })}
-                {!d.cles.length && <tr><td colSpan={8} className="text-center text-muted py-3">{t("Aucune clé.")}</td></tr>}</tbody>
-            </table></div></div>
-
-          <div className="card mb-3"><div className="card-header fw-semibold">{t("Applications autorisées (Claude.ai…)")}</div>
-            <div className="table-responsive"><table className="table table-sm align-middle mb-0">
-              <thead className="table-light"><tr><th>{t("Application")}</th>{estAdmin && <th>{t("Autorisée par")}</th>}<th>{t("Droits")}</th><th>{t("Autorisée le")}</th><th>{t("Dernière utilisation")}</th><th /></tr></thead>
-              <tbody>{d.applis.map((j) => (
-                <tr key={j.id}><td>{j.oauth_clients?.nom || "Application"}</td>{estAdmin && <td className="small">{d.noms.get(j.personnel_id)}</td>}
-                  <td>{j.ecriture ? t("Lecture et écriture") : "Lecture"}</td><td className="small">{dateHeure(j.cree_le)}</td><td className="small">{dateHeure(j.derniere_utilisation)}</td>
-                  <td className="text-end"><button className="btn btn-sm btn-outline-danger" onClick={() => revoquerAppli(j)}>{t("Retirer l'accès")}</button></td></tr>))}
-                {!d.applis.length && <tr><td colSpan={6} className="text-center text-muted py-3">{t("Aucune application autorisée.")}</td></tr>}</tbody>
-            </table></div></div>
-        </>
-      )}
-      <div className="card"><div className="card-header fw-semibold">{t("Journal des actions effectuées par des agents IA")}</div>
-        <div className="table-responsive"><table className="table table-sm mb-0">
-          <thead className="table-light"><tr><th>{t("Date")}</th><th>{t("Personne")}</th><th>{t("Origine")}</th><th>{t("Action")}</th><th>{t("Détails")}</th></tr></thead>
-          <tbody>{d.journal.map((l) => <tr key={l.id}><td className="small">{dateHeure(l.cree_le)}</td><td className="small">{d.noms.get(l.personnel_id)}</td><td className="small">{l.source}</td>
-            <td>{l.outil}</td><td className="small text-muted">{Object.entries(l.details).map(([k, v]) => `${k} : ${v}`).join(" · ")}</td></tr>)}
-            {!d.journal.length && <tr><td colSpan={5} className="text-center text-muted py-3">{t("Aucune action pour l'instant.")}</td></tr>}</tbody>
-        </table></div></div>
+      {actif && <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("Connecter mon assistant (Claude, ChatGPT, Grok…)")}</h2>
+        <label className="small mb-1" htmlFor="adresse-connexion">{t("Adresse de connexion")}</label>
+        <div className="input-group mb-3" style={{ maxWidth: 520 }}><input id="adresse-connexion" className="form-control font-monospace" readOnly value={URL_MCP} onFocus={(e) => e.target.select()} />
+          <Copier texte={URL_MCP} libelle={t("Copier")} libelleFait={t("Adresse copiée")} className="btn btn-outline-primary" /></div>
+        <ol className="small mb-3">
+          <li>{t("Dans votre assistant (Claude ou Grok : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé »), nommez le connecteur « NexIA School » et collez l'adresse de connexion.")}</li>
+          <li>{t("Cliquez sur « Se connecter ». La page NexIA School s'ouvre : connectez-vous avec votre compte de l'établissement (code de l'établissement, ou Google pour le fondateur).")}</li>
+          <li>{t("Cochez « Autoriser aussi l'écriture » si vous souhaitez que votre assistant puisse saisir des notes, faire l'appel ou ajouter des élèves, puis cliquez sur « Autoriser ».")}</li>
+        </ol>
+        <ul className="small text-muted mb-0">
+          <li>{t("Votre assistant agit avec les droits de votre compte : un enseignant ne voit et ne note que ses classes et ses matières.")}</li>
+          <li>{t("Toute saisie faite en votre nom vous est d'abord présentée : rien n'est enregistré sans votre accord.")}</li>
+          <li>{t("Vos demandes passent par l'entreprise qui fournit votre assistant, qui peut les traiter hors du Cameroun : les données consultées (notes, noms d'élèves mineurs) lui sont transmises. N'en demandez que le nécessaire.")}</li>
+        </ul>
+      </div></div>}
+      <div className="card mb-3"><div className="card-body">
+        <h2 className="h6">{t("Ce que vous pouvez demander à votre assistant")}</h2>
+        <p className="small">{t("Parlez-lui comme à un collaborateur, en français ou en anglais. Exemples :")}</p>
+        <div className="row g-3">{EXEMPLES_IA.map(([titre, exemples]) => <div className="col-md-6" key={titre}>
+          <div className="small fw-semibold">{t(titre)}</div>
+          <ul className="small mb-0">{exemples.map((e) => <li key={e}>{t(e)}</li>)}</ul></div>)}</div>
+        <p className="small text-muted mt-3 mb-0">{t("Pour les saisies, cochez « Autoriser aussi l'écriture » lors de la connexion. Votre assistant ne fait que ce que votre rôle permet. Restent dans l'application : les paramètres, la gestion des codes d'accès, l'encaissement et les exports PDF ou Excel.")}</p>
+      </div></div>
+      <div className="card mb-3"><div className="card-body small">
+        <h2 className="h6">{estAdmin ? t("Assistants connectés à l'établissement") : t("Assistants connectés")}</h2>
+        {!connectes.length ? <p className="mb-0 text-muted">{actif || estAdmin ? t("Aucun assistant n'est connecté pour le moment. Suivez les trois étapes ci-dessus pour en connecter un.") : t("Aucun assistant n'est connecté. Activez la connexion IA de votre compte pour en connecter un.")}</p>
+          : <ul className="list-unstyled mb-0">{connectes.map((a) => <li key={a.cle} className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2">
+              <span><strong>{a.nom}</strong>{estAdmin && <> · {d.noms.get(a.personnel_id) || t("Personnel")}</>} · {a.ecriture ? t("peut consulter et saisir") : t("peut seulement consulter")}
+                <span className="text-muted"> · {t("connecté le {v0}", { v0: date(a.cree_le) })}{a.dernier ? ` · ${t("dernière demande le {v0}", { v0: dateHeure(a.dernier) })}` : ""}</span></span>
+              {(estAdmin || a.personnel_id === profil?.id) && <button className="btn btn-sm btn-outline-danger" onClick={() => deconnecter(a)}>{t("Déconnecter")}</button>}</li>)}</ul>}
+      </div></div>
+      {d.journal.length > 0 && <div className="card"><div className="card-body small">
+        <h2 className="h6">{t("Dernières actions faites par un assistant")}</h2>
+        <ul className="mb-0">{d.journal.map((l) => <li key={l.id}>{dateHeure(l.cree_le)} · {demandeIa(l.outil)}{estAdmin && d.noms.get(l.personnel_id) ? ` · ${d.noms.get(l.personnel_id)}` : ""}</li>)}</ul>
+      </div></div>}
     </>
-  );
+  )
 }

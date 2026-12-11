@@ -141,7 +141,7 @@ export default function OAuthAutoriser() {
       <Alerte>{erreur}</Alerte>
       <p className="mb-1">{t("Cette application pourra, en lecture seule :")}</p>
       <ul className="small"><li>{t("consulter vos évaluations SmartEval et les réponses de vos élèves (anonymisées si vous l'avez demandé), et rien d'autre.")}</li></ul>
-      <p className="small text-muted">{t("Les données consultées seront transmises à ")}{client.nom}{t(". Vous pourrez retirer cet accès à tout moment dans « IA & API ».")}</p>
+      <p className="small text-muted">{t("Les données consultées seront transmises à ")}{client.nom}{t(". Vous pourrez retirer cet accès à tout moment dans la rubrique « IA ».")}</p>
       <div className="d-flex gap-2">
         <button className="btn btn-primary flex-grow-1" disabled={envoi} onClick={autoriserEnseignant}>{envoi ? t("Autorisation…") : t("Autoriser")}</button>
         <button className="btn btn-outline-secondary" disabled={envoi} onClick={() => retour({ error: "access_denied", error_description: t("Accès refusé par l'utilisateur") })}>{t("Refuser")}</button>
@@ -166,7 +166,7 @@ export default function OAuthAutoriser() {
           </ul>
           <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="actions-delegation" checked={actions} onChange={(e) => setActions(e.target.checked)} />
             <label className="form-check-label" htmlFor="actions-delegation">{t("Autoriser aussi les actions (pas seulement la consultation)")}</label></div>
-          <p className="small text-muted">{t("Aucun nom d'élève n'est transmis. Les données consultées seront transmises à ")}{client.nom}{t(". Vous pourrez retirer cet accès à tout moment dans « IA & API ».")}</p>
+          <p className="small text-muted">{t("Aucun nom d'élève n'est transmis. Les données consultées seront transmises à ")}{client.nom}{t(". Vous pourrez retirer cet accès à tout moment dans la rubrique « IA ».")}</p>
           <div className="d-flex gap-2">
             <button className="btn btn-primary flex-grow-1" disabled={envoi} onClick={autoriserDelegation}>{envoi ? t("Autorisation…") : t("Autoriser")}</button>
             <button className="btn btn-outline-secondary" disabled={envoi} onClick={() => retour({ error: "access_denied", error_description: t("Accès refusé par l'utilisateur") })}>{t("Refuser")}</button>
@@ -205,7 +205,7 @@ export default function OAuthAutoriser() {
         <button className="btn btn-link btn-sm p-0 align-baseline" onClick={async () => { await supabase.auth.signOut() }}>{t("Changer de compte")}</button></p>
       <Alerte>{erreur}</Alerte>
       {!profil.ia_active ? (
-        <div className="alert alert-warning">{t("La connexion IA de votre compte n'est pas activée.")}{t(" Activez-la dans la rubrique ")}<Link to="/developpeur">{t("« IA et API »")}</Link>{t(", puis revenez sur cette page.")}</div>
+        <div className="alert alert-warning">{t("La connexion IA de votre compte n'est pas activée.")}{t(" Activez-la dans la rubrique ")}<Link to="/developpeur">{t("« IA »")}</Link>{t(", puis revenez sur cette page.")}</div>
       ) : (
         <>
           <p className="mb-1">{t("Cette application pourra, avec ")}<strong>{t("vos droits")}</strong> :</p>
@@ -220,7 +220,7 @@ export default function OAuthAutoriser() {
           <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="ecr" checked={ecriture} onChange={(e) => setEcriture(e.target.checked)} />
             <label className="form-check-label" htmlFor="ecr">{t("Autoriser aussi l'écriture (notes, appel, élèves)")}</label></div>
           <p className="small text-muted">{t("Les données consultées seront transmises à ")}{client.nom}{t(
-            ". Vous pourrez retirer cet accès à tout moment dans l'Espace développeur."
+            ". Vous pourrez retirer cet accès à tout moment dans la rubrique « IA »."
           )}</p>
           <div className="d-flex gap-2">
             <button className="btn btn-primary flex-grow-1" disabled={envoi} onClick={autoriser}>{envoi ? "Autorisation…" : "Autoriser"}</button>

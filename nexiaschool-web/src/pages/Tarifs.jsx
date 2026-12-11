@@ -93,7 +93,7 @@ export function TarifsSmartEval() {
       <p className="lead text-center text-muted mb-5">{t("Créez vos évaluations digitalisées, partagez un lien, obtenez la correction automatique et l'analyse par votre propre IA — sans établissement abonné.")}</p>
       <div className="row g-4 mb-4">
         {carte(t("Découverte"), t("Gratuit"), [t("{v0} évaluations publiées", { v0: s.decouverte.evaluations }), t("{v0} réponses par évaluation", { v0: s.decouverte.soumissions }),
-          t("Connexion à votre IA (MCP) : rubrique « IA et API » incluse"),
+          t("Connexion à votre assistant IA : rubrique « IA » incluse"),
           t("Valable {v0} jours", { v0: s.decouverte.duree_jours }), t("Une seule fois par adresse e-mail")], "/smarteval/inscription", t("Essayer gratuitement"))}
         {carte(t("SmartEval Enseignant"), `${fcfa(s.prix_annuel)} / ${t("an")}`, [t("{v0} évaluations publiées", { v0: s.credits }),
           t("{v0} réponses par évaluation", { v0: s.soumissions_max }), t("Connexion à votre IA (MCP), anonymisation"), t("Valable 12 mois à compter de la souscription")],

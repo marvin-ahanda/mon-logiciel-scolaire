@@ -127,8 +127,8 @@ function ConfidentialiteFR() {
         consultées et les notes ou appels saisis hors ligne jusqu'à leur envoi ; la copie des données est effacée à la déconnexion.</p>
 
       <h2>10. Agents d'intelligence artificielle (API et MCP)</h2>
-      <p>L'administration d'un établissement peut activer l'accès des agents IA (Claude ou autre) dans l'Espace développeur ; cet accès est
-        <strong> désactivé par défaut</strong>. Un membre du personnel peut alors créer une clé API ou autoriser une application : l'agent agit
+      <p>L'administration d'un établissement peut activer l'accès des agents IA (Claude ou autre) dans la rubrique « IA » ; cet accès est
+        <strong> désactivé par défaut</strong>. Un membre du personnel peut alors activer la connexion IA de son compte et autoriser une application : l'agent agit
         avec les mêmes droits que son compte. Les données consultées par l'agent (par exemple des notes et des noms d'élèves) sont transmises
         au fournisseur d'IA choisi par l'utilisateur, selon les conditions de ce fournisseur, sous la responsabilité de l'établissement.
         Les clés sont enregistrées chiffrées, révocables, et les actions d'écriture sont inscrites dans un journal consultable par l'administration.</p>

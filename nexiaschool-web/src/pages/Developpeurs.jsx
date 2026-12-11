@@ -53,12 +53,12 @@ export default function Developpeurs() {
               <article className="lp-carte"><h3>{t("Claude.ai (connecteur personnalisé)")}</h3>
                 <p>{t("Paramètres → Connecteurs → ")}<em>{t("Ajouter un connecteur personnalisé")}</em>{t(", collez l'adresse ci-dessus, puis ")}<em>{t("Se connecter")}</em>{t(" : NexIA School vous demande votre accord. Aucune clé à copier.")}</p></article>
               <article className="lp-carte"><h3>{t("Claude Code et autres agents")}</h3>
-                <p>{t("Créez une clé API dans l'")}<strong>{t("Espace développeur")}</strong>{t(" de l'application, puis :")}</p>
-                <pre className="lp-code small">{`claude mcp add --transport http nexiaschool ${URL_MCP} \\\n  --header "Authorization: Bearer nxs_…"`}</pre></article>
+                <p>{t("Ajoutez le serveur, puis connectez-vous avec la commande ")}<code>/mcp</code>{t(" : la même page d'accord s'ouvre. Aucune clé à copier.")}</p>
+                <pre className="lp-code small">{`claude mcp add --transport http nexiaschool ${URL_MCP}`}</pre></article>
             </div>
             <p className="mt-3 text-muted">{t(
-              "L'accès est désactivé par défaut : l'administration de l'établissement l'active dans "
-            )}<em>{t("Espace développeur")}</em>.</p>
+              "L'accès est désactivé par défaut : chaque membre du personnel l'active pour son compte dans la rubrique "
+            )}<em>{t("IA")}</em>{t(" de l'application.")}</p>
           </div>
         </section>
         <section className="lp-section lp-section-teinte">
@@ -68,14 +68,14 @@ export default function Developpeurs() {
               {OUTILS.map(([nom, texte]) => <div key={nom} className="lp-role"><h3 className="font-monospace" style={{ fontSize: "1rem" }}>{nom}</h3><p>{t(texte)}</p></div>)}
             </div>
             <p className="mt-3 text-muted">{t(
-              "✎ : écriture, avec une clé « lecture et écriture » ou une autorisation qui l'inclut. L'agent présente toujours un récapitulatif avant d'enregistrer."
+              "✎ : écriture, avec une autorisation qui l'inclut (« Autoriser aussi l'écriture »). L'agent présente toujours un récapitulatif avant d'enregistrer."
             )}</p>
           </div>
         </section>
         <section className="lp-section">
           <div className="lp-conteneur" style={{ maxWidth: 900 }}>
             <h2>{t("Délégations départementales et régionales (DDES, DRES)")}</h2>
-            <p>{t("Le même serveur sert les délégations. Dans l'espace délégation, rubrique ")}<em>{t("IA & API")}</em>{t(" : copiez l'adresse et connectez Claude en un clic, ou créez une clé pour Grok et les autres assistants. Cochez « Autoriser aussi les actions » pour que l'assistant puisse agir à votre place.")}</p>
+            <p>{t("Le même serveur sert les délégations. Dans l'espace délégation, rubrique ")}<em>{t("IA")}</em>{t(" : copiez l'adresse et connectez votre assistant (Claude, ChatGPT, Grok…) en un clic. Cochez « Autoriser aussi les actions » pour que l'assistant puisse agir à votre place.")}</p>
             <div className="lp-liste" style={{ listStyle: "none" }}>
               {OUTILS_DELEGATIONS.map(([nom, texte]) => <div key={nom} className="lp-role"><h3 className="font-monospace" style={{ fontSize: "1rem" }}>{nom}</h3><p>{t(texte)}</p></div>)}
             </div>

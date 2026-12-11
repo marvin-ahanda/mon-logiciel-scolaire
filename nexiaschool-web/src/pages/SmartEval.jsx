@@ -27,8 +27,8 @@ function Prealable({ ctx }) {
   if (ctx.ia_connectee) return <div className="alert alert-success py-2 small d-flex align-items-center gap-2 se-ia-ok">✓ {t("IA connectée à votre compte : vous pourrez faire analyser les réponses de vos élèves.")}</div>
   return (
     <div className="alert alert-light border small mb-3 se-ia-facultative">
-      {t("Facultatif : pour faire analyser les réponses par l'IA de votre choix (Claude, Grok…), activez la connexion IA de votre compte dans la rubrique « IA et API ». Vous pouvez créer et partager vos évaluations sans cela.")}{" "}
-      <Link to="/developpeur">{t("Aller à « IA et API »")}</Link>
+      {t("Facultatif : pour faire analyser les réponses par l'IA de votre choix (Claude, Grok…), activez la connexion IA de votre compte dans la rubrique « IA ». Vous pouvez créer et partager vos évaluations sans cela.")}{" "}
+      <Link to="/developpeur">{t("Aller à « IA »")}</Link>
     </div>
   )
 }

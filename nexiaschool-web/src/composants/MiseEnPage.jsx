@@ -134,7 +134,7 @@ export default function MiseEnPage() {
               {estAdmin && <Menu titre={t("Délégation")} liens={[["/fiches-statistiques", t("Mes fiches statistiques")], ["/fiches-statistiques/historique", t("Historique des publications")], ["/courriers-institutionnels", t("Courriers institutionnels")], ["/fiches-statistiques/notifications", t("Notifications")]]} />}
               {estAdmin && <li className="nav-item"><NavLink className={lien} to="/parametres">{t("Paramètres")}</NavLink></li>}
               {estAdmin && <li className="nav-item"><NavLink className={lien} to="/personnel">{t("Personnel")}</NavLink></li>}
-              {rubrique("/developpeur", t("IA et API"))}
+              {rubrique("/developpeur", t("IA"))}
             </ul>
             <div className="navbar-text identite-etab text-white small me-3 py-2 py-xl-0" title={`${etablissement?.nom || ""} · ${exercice?.libelle || ""}`}>
               <BulleLogo url={logoUrl} nom={etablissement?.nom} taille={34} />

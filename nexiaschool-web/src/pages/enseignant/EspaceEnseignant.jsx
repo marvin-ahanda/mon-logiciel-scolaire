@@ -1,4 +1,4 @@
-// Espace de l'enseignant indépendant : menu limité à SmartEval, IA & API, Mon abonnement, Mon compte (+ tableau de bord,
+// Espace de l'enseignant indépendant : menu limité à SmartEval, IA, Mon abonnement, Mon compte (+ tableau de bord,
 // et la gestion du groupe pour l'administrateur d'un groupe de département). Aucune rubrique d'établissement n'y figure.
 import { lazy, Suspense, useState } from "react"
 import { Link, NavLink, Navigate, Route, Routes } from "react-router-dom"
@@ -34,7 +34,7 @@ function Menu() {
           <ul className="navbar-nav me-auto">
             {lien("/enseignant", t("Tableau de bord"), true)}
             {lien("/enseignant/smarteval", t("SmartEval"))}
-            {lien("/enseignant/ia", t("IA & API"))}
+            {lien("/enseignant/ia", t("IA"))}
             {lien("/enseignant/abonnement", t("Mon abonnement"))}
             {admin && lien("/enseignant/groupe", t("Mon groupe"))}
             {lien("/enseignant/compte", t("Mon compte"))}
