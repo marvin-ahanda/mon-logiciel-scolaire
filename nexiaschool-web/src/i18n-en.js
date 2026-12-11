@@ -6503,3 +6503,11 @@ Object.assign(EN, {
   "Activez la connexion IA de votre compte et connectez votre assistant dans la rubrique « IA ».": "Turn on AI connection for your account and connect your assistant in the “AI” section.",
   "Ouvrir « IA »": "Open “AI”",
 })
+
+// Page Développeurs : sécurité sans clé (connexion activée compte par compte)
+Object.assign(EN, {
+  "Autorisations chiffrées et révocables": "Encrypted, revocable authorisations",
+  ": chaque assistant connecté se déconnecte en un clic dans la rubrique « IA » ; 60 appels par minute au plus.": ": each connected assistant can be disconnected in one click in the “AI” section; 60 calls per minute at most.",
+  "Un interrupteur par compte": "One switch per account",
+  ": chacun active la connexion IA pour son seul compte ; la désactiver déconnecte tous ses assistants.": ": each person turns on the AI connection for their own account only; turning it off disconnects all their assistants.",
+})

@@ -88,9 +88,9 @@ export default function Developpeurs() {
             <ul className="lp-liste">
               <li><b>{t("Mêmes droits que votre compte")}</b>{t(" : un enseignant ne voit et ne note que ses classes et matières.")}</li>
               <li><b>{t("Lecture seule par défaut")}</b>{t(" ; écriture accordée explicitement, avec aperçu à confirmer.")}</li>
-              <li><b>{t("Clés chiffrées et révocables")}</b>{t(", expiration au choix, 60 appels par minute au plus.")}</li>
+              <li><b>{t("Autorisations chiffrées et révocables")}</b>{t(" : chaque assistant connecté se déconnecte en un clic dans la rubrique « IA » ; 60 appels par minute au plus.")}</li>
               <li><b>{t("Journal")}</b>{t(" de toutes les actions d'écriture, consultable par l'administration.")}</li>
-              <li><b>{t("Un interrupteur général")}</b>{t(" : désactiver l'accès révoque toutes les clés et applications.")}</li>
+              <li><b>{t("Un interrupteur par compte")}</b>{t(" : chacun active la connexion IA pour son seul compte ; la désactiver déconnecte tous ses assistants.")}</li>
             </ul>
           </div>
         </section>
