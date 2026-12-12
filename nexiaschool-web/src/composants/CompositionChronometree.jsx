@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { alerteFranchie, compteARebours, decalageServeur, dureeTexte, niveauChrono, tempsRestant } from "../lib/chrono.js"
 import { dateHeure } from "../lib/format.js"
-import { messageErreur, supabase } from "../supabase.js"
+import { messageErreur, supabaseAnonyme } from "../supabase.js"
 import { t } from "../i18n.jsx"
 import { DocumentsAtelecharger, EnteteEvaluation, Question, vide } from "./FormulaireEvaluation.jsx"
 
@@ -25,7 +25,8 @@ function effacerLocal(cle) { try { localStorage.removeItem(cle) } catch { /* rie
 /** Appel au serveur gardant l'indice (hint) des erreurs métier et distinguant une coupure réseau. */
 async function appeler(nom, params) {
   let r
-  try { r = await supabase.rpc(nom, params) } catch (e) { const x = new Error(messageErreur(e)); x.reseau = true; throw x }
+  // sans session : l'élève compose sans compte, quelle que soit la session gardée sur l'appareil
+  try { r = await supabaseAnonyme.rpc(nom, params) } catch (e) { const x = new Error(messageErreur(e)); x.reseau = true; throw x }
   if (r.error) {
     const x = new Error(messageErreur(r.error))
     x.indice = r.error.hint || ""

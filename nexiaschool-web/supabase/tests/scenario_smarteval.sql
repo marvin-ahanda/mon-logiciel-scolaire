@@ -49,9 +49,15 @@ select public.smarteval_publier(:'ev_sup'::uuid, 1, 'heures', '{}'::jsonb) ->> '
 reset role; set role anon; select set_config('request.jwt.claim.sub', '', false) \g /dev/null
 select pg_temp.verifier((public.smarteval_formulaire(:'jeton_sup') #>> '{supports,0,nom}') = 'Texte à étudier.pdf'
   and (select count(*) from storage.objects where name = :'doc_ok') = 1, 'évaluation ouverte : l''élève voit et télécharge le document support');
+-- 0084 : appareil portant une autre session (parent, autre compte, autre établissement) : le document reste téléchargeable
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', gen_random_uuid()::text, false) \g /dev/null
+select pg_temp.verifier((select count(*) from storage.objects where name = :'doc_ok') = 1, 'évaluation ouverte : document téléchargeable aussi depuis un appareil connecté à un autre compte');
 reset role; update public.evaluations set ferme_le = now() - interval '1 minute' where id = :'ev_sup';
 set role anon;
 select pg_temp.verifier((select count(*) from storage.objects where name = :'doc_ok') = 0, 'évaluation close : le document n''est plus téléchargeable');
+reset role; set role authenticated; select set_config('request.jwt.claim.sub', gen_random_uuid()::text, false) \g /dev/null
+select pg_temp.verifier((select count(*) from storage.objects where name = :'doc_ok') = 0, 'évaluation close : document refusé aussi à un autre compte connecté');
+reset role;
 reset role; set role authenticated; select set_config('request.jwt.claim.sub', :'prof_a', false) \g /dev/null
 select pg_temp.verifier((public.smarteval_supprimer(:'ev_sup'::uuid) #>> '{0,chemin}') = :'doc_ok', 'suppression : les documents à retirer du stockage sont renvoyés');
 select public.definir_ia_personnelle(true) \g /dev/null

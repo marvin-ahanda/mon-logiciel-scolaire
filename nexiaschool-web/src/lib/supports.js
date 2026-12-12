@@ -1,5 +1,5 @@
 // SmartEval : documents supports (PDF, images, Word) joints à une évaluation et téléchargés par les élèves
-import { supabase } from "../supabase.js"
+import { supabase, supabaseAnonyme } from "../supabase.js"
 import { t } from "../i18n.jsx"
 
 export const SUPPORTS_MAX = 3
@@ -50,9 +50,18 @@ export async function retirerSupports(chemins) {
   if (chemins?.length) await supabase.storage.from("smarteval").remove(chemins)
 }
 
-/** Lien de téléchargement temporaire (2 h) d'un document support. */
+/**
+ * Lien de téléchargement temporaire (2 h) d'un document support.
+ * Demandé d'abord SANS session, comme un élève : une autre session gardée sur l'appareil (parent, autre compte, session
+ * expirée) ne peut plus le bloquer. À défaut (aperçu par le personnel d'une évaluation pas encore ouverte), la session de
+ * l'utilisateur est essayée.
+ */
 export async function lienSupport(support) {
-  const { data, error } = await supabase.storage.from("smarteval").createSignedUrl(support.chemin, 7200, { download: support.nom })
-  if (error || !data?.signedUrl) throw new Error(t("Document indisponible : l'évaluation est peut-être close."))
-  return data.signedUrl
+  for (const client of [supabaseAnonyme, supabase]) {
+    try {
+      const { data, error } = await client.storage.from("smarteval").createSignedUrl(support.chemin, 7200, { download: support.nom })
+      if (!error && data?.signedUrl) return data.signedUrl
+    } catch { /* essai suivant */ }
+  }
+  throw new Error(t("Document indisponible : l'évaluation est peut-être close."))
 }

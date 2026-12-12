@@ -5,7 +5,8 @@ import { Chargement } from "../composants/Communs.jsx"
 import CompositionChronometree from "../composants/CompositionChronometree.jsx"
 import FormulaireEvaluation from "../composants/FormulaireEvaluation.jsx"
 import { dateHeure } from "../lib/format.js"
-import { rpc } from "../supabase.js"
+// l'élève compose sans compte : appels sans session, insensibles à une autre session gardée sur l'appareil
+import { rpcAnonyme as rpc } from "../supabase.js"
 import { ChoixLangue, t, traduireErreur } from "../i18n.jsx"
 
 function Cadre({ children }) {

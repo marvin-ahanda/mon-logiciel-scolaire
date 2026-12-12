@@ -13,6 +13,14 @@ export const supabase = createClient(url, cle, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "nexiaschool.session" },
 })
 
+/**
+ * Client sans aucune session : accès publics (élève qui ouvre le lien d'une évaluation), indépendants de la session éventuellement
+ * gardée sur l'appareil (autre compte, session expirée conservée pour le hors ligne). Ne lit ni n'écrit la session de l'application.
+ */
+export const supabaseAnonyme = createClient(url, cle, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "nexiaschool.anonyme" },
+})
+
 // Toute déconnexion (bouton, compte désactivé, session expirée, changement de compte) efface les données d'élèves gardées
 // sur l'appareil pour l'usage hors ligne.
 supabase.auth.onAuthStateChange((evenement) => { if (evenement === "SIGNED_OUT") viderDonneesAppareil() })
@@ -59,6 +67,11 @@ export async function toutCharger(construire) {
 /** Appel d'une fonction sécurisée (RPC). */
 export async function rpc(nom, params) {
   return verifier(await supabase.rpc(nom, params))
+}
+
+/** Appel d'une fonction publique sans session (pages ouvertes par un lien : évaluation SmartEval d'un élève…). */
+export async function rpcAnonyme(nom, params) {
+  return verifier(await supabaseAnonyme.rpc(nom, params))
 }
 
 /** Connexion avec Google (le retour se fait sur `chemin` du même site). */
