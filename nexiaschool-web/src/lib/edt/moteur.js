@@ -14,9 +14,13 @@
 //  - disponibilités des enseignants (si elles sont strictes) ; plages des permanences ;
 //  - volume horaire exact de chaque affectation, nombre exact d'heures de permanence ;
 //  - maximum d'heures de cours par jour (classe, enseignant) ; maximum d'heures consécutives d'un enseignant ;
-//  - maximum d'heures consécutives d'une même matière dans une classe ; salles spécialisées en nombre suffisant.
+//  - maximum d'heures consécutives d'une même matière dans une classe ; maximum d'heures d'une même matière dans la
+//    journée d'une classe ; salles spécialisées en nombre suffisant.
+// Quand toutes les heures ne peuvent pas être placées, le moteur garde le placement le plus complet trouvé, le complète
+// par des chaînes d'échanges (un cours déplacé pour libérer la place d'un autre), puis l'optimise comme un emploi du
+// temps complet : l'emploi du temps partiel est directement exploitable, les heures manquantes sont expliquées.
 import {
-  aleatoire, classesDe, coursAPlacer, disponible, permanencePossible, POIDS, reglageClasse, reglageEnseignant, semaine, t,
+  aleatoire, classesDe, coursAPlacer, disponible, limiteMatiere, matieresDuMatin, permanencePossible, POIDS, reglageClasse, reglageEnseignant, semaine, t,
 } from "./modele.js"
 
 // --- Préparation -------------------------------------------------------------------------------------------------
@@ -31,7 +35,7 @@ export function preparer(cfg) {
   const types = [...new Set(cfg.salles.map((s) => s.type).filter(Boolean))]
   const idxT = new Map(types.map((x, i) => [x, i]))
   const cap = types.map((x) => cfg.salles.filter((s) => s.type === x).length)
-  const disciplines = [...new Set(cours.map((l) => l.disc))]
+  const disciplines = [...new Set(cours.map((l) => l.disc))], nDisc = Math.max(1, disciplines.length)
   const idxDisc = new Map(disciplines.map((x, i) => [x, i]))
   const affs = [...new Set(cours.filter((l) => l.a).map((l) => l.a))]
   const idxA = new Map(affs.map((x, i) => [x, i]))
@@ -61,7 +65,10 @@ export function preparer(cfg) {
   const maxConsC = classes.map((c) => reglageClasse(cfg, c.id, "max_consecutives") || P)
   const maxJourE = ens.map((e) => reglageEnseignant(cfg, e, "max_jour") || P)
   const maxConsE = ens.map((e) => reglageEnseignant(cfg, e, "max_consecutives") || P)
-  const matin = classes.map((c) => new Set((cfg.classes?.[c.id]?.matin || []).map((x) => idxDisc.get(x)).filter((x) => x !== undefined)))
+  // maximum d'heures d'une même matière dans la journée, par classe et par matière
+  const maxMat = new Int32Array(C * nDisc)
+  classes.forEach((c, ci) => disciplines.forEach((k, di) => { maxMat[ci * nDisc + di] = limiteMatiere(cfg, c.id, k) || P }))
+  const matin = classes.map((c) => new Set([...matieresDuMatin(cfg, c.id)].map((x) => idxDisc.get(x)).filter((x) => x !== undefined)))
   const prefere = ens.map((e) => { const s = new Set(e.jours_preferes || []); return jours.map((j) => !s.size || s.has(j)) })
   const contigu = new Uint8Array(S), matinS = new Uint8Array(S), extremite = new Uint8Array(S), ouvertS = new Uint8Array(S)
   for (let d = 0; d < D; d++) for (let p = 0; p < P; p++) {
@@ -72,16 +79,22 @@ export function preparer(cfg) {
   // charge totale de chaque classe (pour l'équilibre) et volume de chaque affectation (pour la répartition)
   const chargeC = new Float64Array(C), volA = new Int32Array(affs.length)
   for (let l = 0; l < L; l++) { chargeC[lc[l]]++; if (la[l] >= 0) volA[la[l]]++ }
+  // charge visée d'une journée d'enseignant : sa charge répartie sur ses jours disponibles, plus une heure de marge
+  const chargeE = new Int32Array(Math.max(1, E)); for (let l = 0; l < L; l++) if (le[l] >= 0) chargeE[le[l]]++
+  const cibleE = ens.map((e, i) => {
+    let jd = 0; for (let d = 0; d < D; d++) { let o = false; for (let p = 0; p < P; p++) if (sem.ouvert[d][p] && (!strict || dispo[i][d * P + p])) o = true; if (o) jd++ }
+    return Math.max(3, Math.ceil(chargeE[i] / Math.max(1, jd))) + 1
+  })
   const pr = cfg.generales.priorites || {}
   const w = (k) => POIDS[pr[k] || "moyenne"] ?? 10
   const poids = {
     trous_classes: w("trous_classes"), repetitions: w("repetitions"), repartition: w("repartition"), disponibilites: strict ? 0 : w("disponibilites"),
     trous_enseignants: w("trous_enseignants"), fragmentation: w("fragmentation"), equilibre: w("equilibre"), matin: w("matin"),
-    preferences: w("preferences"), permanences: w("permanences"),
+    preferences: w("preferences"), permanences: w("permanences"), journees: w("journees_chargees"),
   }
   return {
     cfg, sem, jours, P, S, D, C, E, L, classes, ens, cours, types, cap, disciplines, affs, idxC, idxE, idxA,
-    lc, le, lt, ld, la, perm, domaine, dispo, maxJourC, maxConsC, maxJourE, maxConsE, matin, prefere,
+    lc, le, lt, ld, la, perm, domaine, dispo, maxJourC, maxConsC, maxJourE, maxConsE, matin, prefere, nDisc, maxMat, cibleE,
     contigu, matinS, extremite, ouvertS, chargeC, volA, poids, strict,
   }
 }
@@ -93,6 +106,7 @@ function etatVide(I) {
     pos: new Int32Array(L).fill(-1),
     occC: new Int32Array(C * S).fill(-1), occE: new Int32Array(Math.max(1, E) * S).fill(-1),
     salle: new Int32Array(Math.max(1, types.length) * S), jourC: new Int32Array(C * D), jourE: new Int32Array(Math.max(1, E) * D),
+    jourCD: new Int32Array(C * I.nDisc * D),
   }
 }
 
@@ -101,7 +115,7 @@ function poser(I, X, l, s) {
   X.pos[l] = s; X.occC[c * I.S + s] = l
   if (e >= 0) { X.occE[e * I.S + s] = l; X.jourE[e * I.D + d]++ }
   if (t >= 0) X.salle[t * I.S + s]++
-  if (!I.perm[l]) X.jourC[c * I.D + d]++
+  if (!I.perm[l]) { X.jourC[c * I.D + d]++; X.jourCD[(c * I.nDisc + I.ld[l]) * I.D + d]++ }
 }
 function retirer(I, X, l) {
   const s = X.pos[l]; if (s < 0) return
@@ -109,7 +123,7 @@ function retirer(I, X, l) {
   X.pos[l] = -1; X.occC[c * I.S + s] = -1
   if (e >= 0) { X.occE[e * I.S + s] = -1; X.jourE[e * I.D + d]-- }
   if (t >= 0) X.salle[t * I.S + s]--
-  if (!I.perm[l]) X.jourC[c * I.D + d]--
+  if (!I.perm[l]) { X.jourC[c * I.D + d]--; X.jourCD[(c * I.nDisc + I.ld[l]) * I.D + d]-- }
 }
 
 /**
@@ -137,6 +151,14 @@ function conflits(I, X, l, s, hasard) {
     for (const x of res) if (I.lc[x] === c && !I.perm[x] && ((X.pos[x] / P) | 0) === d) n--
     if (n >= I.maxJourC[c]) {
       const cand = []; for (let q = 0; q < P; q++) { const x = X.occC[c * S + debut + q]; if (x >= 0 && !I.perm[x] && !dans(x)) cand.push(x) }
+      if (cand.length) res.push(cand[(hasard() * cand.length) | 0])
+    }
+    // maximum d'heures d'une même matière dans la journée (classe)
+    const k = I.ld[l]
+    let m = X.jourCD[(c * I.nDisc + k) * D + d]
+    for (const x of res) if (I.lc[x] === c && !I.perm[x] && I.ld[x] === k && ((X.pos[x] / P) | 0) === d) m--
+    if (m >= I.maxMat[c * I.nDisc + k]) {
+      const cand = []; for (let q = 0; q < P; q++) { const x = X.occC[c * S + debut + q]; if (x >= 0 && !I.perm[x] && I.ld[x] === k && !dans(x)) cand.push(x) }
       if (cand.length) res.push(cand[(hasard() * cand.length) | 0])
     }
   }
@@ -206,7 +228,10 @@ function coutEnsJour(I, X, e, d) {
   if (!n) return 0
   let trous = 0
   for (let p = premier + 1; p < dernier; p++) if (X.occE[base + p] < 0 && I.ouvertS[d * P + p]) trous++
+  // journée surchargée (au-delà de la charge visée) ou heure isolée (déplacement pour une seule heure)
+  const exces = n > I.cibleE[e] ? (n - I.cibleE[e]) * (n - I.cibleE[e]) : 0
   return poids.trous_enseignants * trous + poids.fragmentation * 3 + (I.prefere[e][d] ? 0 : poids.preferences * n) + poids.disponibilites * hors * 5
+    + poids.journees * (exces + (n === 1 ? 3 : 0))
 }
 /** Répartition d'une affectation : nombre de jours distincts attendu (au plus un bloc par jour). */
 function coutAffectation(I, X, a, membres) {
@@ -234,6 +259,7 @@ export function resoudre(cfg, options = {}) {
   const hasard = aleatoire(options.graine ?? 1)
   const progres = options.progres || (() => {})
   const arret = options.arret || (() => false)
+  const intensite = options.intensite || 1
   const X = etatVide(I)
   const membres = I.affs.map(() => [])
   for (let l = 0; l < I.L; l++) if (I.la[l] >= 0) membres[I.la[l]].push(l)
@@ -248,12 +274,14 @@ export function resoudre(cfg, options = {}) {
   const retraits = new Int32Array(I.L), tabou = new Map()
   // file équitable : les cours retirés repartent en fin de file (un cours impossible ne monopolise pas la recherche) ;
   // le plus contraint est choisi parmi les premiers de la file
-  const file = aPlacer.slice()
-  let tete = 0
-  const enAttente = { get length() { return file.length - tete } }
-  const maxIter = Math.max(2000, Math.round(I.L * 80 * (options.intensite || 1)))
-  let iter = 0, meilleurs = -1, meilleurePos = null
-  while (file.length - tete && iter < maxIter && !arret()) {
+  let file = aPlacer.slice(), tete = 0
+  const enAttente = () => file.length - tete
+  const maxIter = Math.max(2000, Math.round(I.L * 80 * intensite))
+  // sans progrès pendant « patience » itérations : relance depuis le meilleur placement, avec une perturbation ciblée
+  // (cours des classes et enseignants des heures manquantes retirés puis replacés) et des compteurs remis à zéro
+  const patience = Math.max(1500, I.L * 4)
+  let iter = 0, meilleurs = -1, meilleurePos = null, sansProgres = 0, relances = 0
+  while (enAttente() && iter < maxIter && !arret()) {
     iter++
     let k = tete, kv = Infinity
     for (let i = tete; i < Math.min(file.length, tete + 8); i++) {
@@ -271,35 +299,58 @@ export function resoudre(cfg, options = {}) {
       if (v < choixV) { choixV = v; choix = s; choixConf = conf; egaux = 1 }
       else if (v === choixV && hasard() * ++egaux < 1) { choix = s; choixConf = conf }
     }
-    if (choix < 0) { file.push(l); continue }
-    for (const x of choixConf) { tabou.set(x * I.S + X.pos[x], iter + 10 + ((hasard() * 10) | 0)); retirer(I, X, x); retraits[x]++; file.push(x) }
-    poser(I, X, l, choix)
-    const places = I.L - impossibles.length - enAttente.length
-    if (places > meilleurs) { meilleurs = places; meilleurePos = X.pos.slice() }
-    if (iter % 200 === 0) progres({ phase: "placement", fait: places, total: I.L - impossibles.length, iterations: iter })
+    if (choix < 0) { file.push(l); sansProgres++ } else {
+      for (const x of choixConf) { tabou.set(x * I.S + X.pos[x], iter + 10 + ((hasard() * 10) | 0)); retirer(I, X, x); retraits[x]++; file.push(x) }
+      poser(I, X, l, choix)
+      const places = I.L - impossibles.length - enAttente()
+      if (places > meilleurs) { meilleurs = places; meilleurePos = X.pos.slice(); sansProgres = 0 } else sansProgres++
+    }
+    if (sansProgres > patience && enAttente() && meilleurePos) {
+      relances++; sansProgres = 0
+      restaurer(I, X, meilleurePos)
+      const manquants = []; for (let l = 0; l < I.L; l++) if (X.pos[l] < 0 && I.domaine[l].length) manquants.push(l)
+      const voisins = new Set()
+      for (const m of manquants) for (let x = 0; x < I.L; x++) if (X.pos[x] >= 0 && (I.lc[x] === I.lc[m] || (I.le[m] >= 0 && I.le[x] === I.le[m]))) voisins.add(x)
+      const liste = [...voisins], nb = Math.min(liste.length, Math.max(6, manquants.length * 4))
+      for (let i = 0; i < nb; i++) { const j = i + ((hasard() * (liste.length - i)) | 0); [liste[i], liste[j]] = [liste[j], liste[i]]; retirer(I, X, liste[i]) }
+      retraits.fill(0); tabou.clear()
+      file = [...manquants, ...liste.slice(0, nb)].sort((a, b) => difficulte(a) - difficulte(b) || a - b); tete = 0
+    }
+    if (iter % 200 === 0) progres({ phase: "placement", fait: Math.max(0, meilleurs), total: I.L - impossibles.length, iterations: iter })
   }
-  if (meilleurePos && enAttente.length) {
-    // reprise de la meilleure affectation partielle rencontrée
-    for (let l = 0; l < I.L; l++) retirer(I, X, l)
-    for (let l = 0; l < I.L; l++) if (meilleurePos[l] >= 0) poser(I, X, l, meilleurePos[l])
-  }
-  const nonPlaces = []
-  for (let l = 0; l < I.L; l++) if (X.pos[l] < 0) nonPlaces.push(l)
-  progres({ phase: "placement", fait: I.L - nonPlaces.length, total: I.L, iterations: iter })
+  if (meilleurePos && enAttente()) restaurer(I, X, meilleurePos)   // reprise du placement le plus complet rencontré
+  // complétion par chaînes d'échanges : chaque heure manquante tente de prendre la place d'un ou deux cours qui se recasent ailleurs
+  const budget = { reste: Math.round(400000 * intensite) }
+  const listeManquants = () => { const r = []; for (let l = 0; l < I.L; l++) if (X.pos[l] < 0 && I.domaine[l].length) r.push(l); return r }
+  completer(I, X, listeManquants(), hasard, arret, budget)
+  progres({ phase: "placement", fait: I.L - listeManquants().length - impossibles.length, total: I.L - impossibles.length, iterations: iter })
 
-  // 2. Optimisation des contraintes souples (seulement si tout est placé)
+  // 2. Optimisation des contraintes souples, y compris sur un placement partiel (les heures placées restent placées ;
+  //    une heure manquante est insérée dès qu'un créneau libre compatible apparaît)
   let cout = coutTotal(I, X, membres), iterOpt = 0
-  if (!nonPlaces.length && I.L > 1 && !arret()) {
-    const N = Math.round(Math.min(3000000, Math.max(50000, I.L * 1000)) * (options.intensite || 1))
-    let meilleur = cout, meilleurePos2 = X.pos.slice()
+  let manquants = listeManquants()
+  if (I.L > 1 && !arret()) {
+    const N = Math.round(Math.min(3000000, Math.max(50000, I.L * 1000)) * intensite)
+    let meilleur = cout, meilleurePos2 = X.pos.slice(), meilleursPlaces = I.L - manquants.length
     const T0 = 20, T1 = 0.05
     for (let i = 0; i < N; i++) {
       if ((i & 4095) === 0) {
         if (arret()) break
         if (i % Math.max(1, Math.floor(N / 100)) < 4096) progres({ phase: "optimisation", fait: i, total: N, cout: meilleur })
       }
+      if (manquants.length && (i & 63) === 0) {
+        // insertion opportuniste d'une heure manquante
+        const l = manquants[(hasard() * manquants.length) | 0], dom = I.domaine[l], s = dom[(hasard() * dom.length) | 0]
+        if (!conflits(I, X, l, s, hasard).length) {
+          poser(I, X, l, s); manquants = manquants.filter((x) => x !== l)
+          cout = coutTotal(I, X, membres)
+          meilleursPlaces = I.L - manquants.length; meilleur = cout; meilleurePos2 = X.pos.slice()
+          continue
+        }
+      }
       const T = T0 * Math.pow(T1 / T0, i / N)
       const l = (hasard() * I.L) | 0, s1 = X.pos[l]
+      if (s1 < 0) continue
       const dom = I.domaine[l]; const s2 = dom[(hasard() * dom.length) | 0]
       if (s2 === s1) continue
       const c = I.lc[l], autre = X.occC[c * I.S + s2]
@@ -320,23 +371,85 @@ export function resoudre(cfg, options = {}) {
       const delta = coutZones(I, X, touche, membres) - avant
       if (delta <= 0 || hasard() < Math.exp(-delta / T)) {
         cout += delta; iterOpt++
-        if (cout < meilleur) { meilleur = cout; meilleurePos2 = X.pos.slice() }
+        if (cout < meilleur && I.L - manquants.length >= meilleursPlaces) { meilleur = cout; meilleurePos2 = X.pos.slice() }
       } else {
         // annulation du mouvement
         if (autre < 0) { retirer(I, X, l); poser(I, X, l, s1) }
         else { retirer(I, X, l); retirer(I, X, autre); poser(I, X, l, s1); poser(I, X, autre, s2) }
       }
     }
-    for (let l = 0; l < I.L; l++) retirer(I, X, l)
-    for (let l = 0; l < I.L; l++) poser(I, X, l, meilleurePos2[l])
+    restaurer(I, X, meilleurePos2)
+    // les déplacements de l'optimisation ont pu libérer des places : nouvelle complétion
+    if (listeManquants().length) completer(I, X, listeManquants(), hasard, arret, { reste: Math.round(200000 * intensite) })
     cout = coutTotal(I, X, membres)
     progres({ phase: "optimisation", fait: N, total: N, cout })
   }
+  const nonPlaces = []
+  for (let l = 0; l < I.L; l++) if (X.pos[l] < 0) nonPlaces.push(l)
   const grille = versGrille(I, X)
   return {
     complet: !nonPlaces.length, grille, cout, criteres: criteres(cfg, grille),
     nonPlaces: diagnostiquer(I, X, nonPlaces, hasard),
-    iterations: iter + iterOpt, duree: Date.now() - debutT,
+    iterations: iter + iterOpt, relances, duree: Date.now() - debutT,
+  }
+}
+
+/** Remet l'état au placement pos (tableau des créneaux, -1 = non placé). */
+function restaurer(I, X, pos) {
+  for (let l = 0; l < I.L; l++) retirer(I, X, l)
+  for (let l = 0; l < I.L; l++) if (pos[l] >= 0) poser(I, X, l, pos[l])
+}
+
+/**
+ * Complétion par chaînes d'échanges : pour chaque heure manquante l et chaque créneau s de son domaine, les cours qui
+ * gênent (deux au plus) sont retirés, l est posée, puis chaque cours retiré est recasé sur un créneau libre, ou à la
+ * place d'un troisième cours qui se recase lui-même librement. Tout échec est annulé : aucune contrainte n'est violée,
+ * et aucune heure déjà placée n'est perdue. budget.reste limite le nombre de contrôles.
+ */
+function completer(I, X, manquants, hasard, arret, budget) {
+  const journal = []
+  const bouger = (x, s) => { journal.push([x, X.pos[x]]); if (X.pos[x] >= 0) retirer(I, X, x); if (s >= 0) poser(I, X, x, s) }
+  const annuler = (n) => { while (journal.length > n) { const [x, s] = journal.pop(); if (X.pos[x] >= 0) retirer(I, X, x); if (s >= 0) poser(I, X, x, s) } }
+  const conf = (x, s) => { budget.reste--; return conflits(I, X, x, s, hasard) }
+  function recaser(x, prof, proteges) {
+    for (const s of I.domaine[x]) if (!conf(x, s).length) { bouger(x, s); return true }
+    if (prof <= 0 || budget.reste <= 0) return false
+    for (const s of I.domaine[x]) {
+      const g = conf(x, s)
+      if (g.length !== 1 || proteges.has(g[0])) continue
+      const y = g[0], m = journal.length
+      bouger(y, -1)
+      if (conf(x, s).length) { annuler(m); continue }
+      bouger(x, s); proteges.add(x)
+      if (recaser(y, prof - 1, proteges)) return true
+      proteges.delete(x); annuler(m)
+      if (budget.reste <= 0) return false
+    }
+    return false
+  }
+  function inserer(l) {
+    for (const s of I.domaine[l]) {
+      const g = conf(l, s)
+      if (!g.length) { poser(I, X, l, s); return true }
+      if (g.length > 2 || budget.reste <= 0) continue
+      const m = journal.length
+      for (const x of g) bouger(x, -1)
+      if (conf(l, s).length) { annuler(m); continue }
+      bouger(l, s)
+      const proteges = new Set([l])
+      let ok = true
+      for (const x of g) { if (!recaser(x, 1, proteges)) { ok = false; break } proteges.add(x) }
+      if (ok) { journal.length = 0; return true }
+      annuler(m)
+    }
+    return false
+  }
+  let reste = manquants.slice()
+  for (let passe = 0; passe < 3 && reste.length && budget.reste > 0 && !arret(); passe++) {
+    const avant = reste.length
+    for (const l of reste) { if (budget.reste <= 0 || arret()) break; if (X.pos[l] < 0) inserer(l) }
+    reste = reste.filter((l) => X.pos[l] < 0)
+    if (reste.length === avant) break
   }
 }
 
@@ -397,6 +510,7 @@ function diagnostiquer(I, X, nonPlaces, hasard) {
       if (e >= 0 && X.occE[e * I.S + s] >= 0) ajoute("enseignant_occupe")
       if (I.lt[l] >= 0 && X.salle[I.lt[l] * I.S + s] >= I.cap[I.lt[l]]) ajoute("salle_occupee")
       if (!I.perm[l] && X.jourC[c * I.D + d] >= I.maxJourC[c]) ajoute("classe_max_jour")
+      if (!I.perm[l] && X.jourCD[(c * I.nDisc + I.ld[l]) * I.D + d] >= I.maxMat[c * I.nDisc + I.ld[l]]) ajoute("matiere_max_jour")
       if (e >= 0 && X.jourE[e * I.D + d] >= I.maxJourE[e]) ajoute("enseignant_max_jour")
       if (!conflits(I, X, l, s, hasard).length) ajoute("libre")
     }
@@ -457,6 +571,9 @@ export function verifierGrille(cfg, grille) {
     sem.jours.forEach((j, d) => {
       const jour = [...Array(P).keys()].map((p) => parClasse.get(`${c.id}|${j}|${p}`))
       if (jour.filter((g) => g && g.a).length > max) v.push(t("Trop d'heures de cours dans la journée pour une classe."))
+      const parMatiere = new Map()
+      for (const g of jour) { const disc = g?.a ? affs.get(g.a)?.discipline : null; if (disc) parMatiere.set(disc, (parMatiere.get(disc) || 0) + 1) }
+      for (const [disc, n] of parMatiere) if (n > (limiteMatiere(cfg, c.id, disc) || P)) v.push(t("Trop d'heures d'une même matière dans la journée pour une classe."))
       let n = 0
       for (let p = 0; p < P; p++) {
         const g = jour[p], prec = p > 0 && sem.contigu[d][p - 1] ? jour[p - 1] : null
@@ -492,10 +609,10 @@ export function criteres(cfg, grille) {
     if (g.a && affs.get(g.a)) parEns.set(`${affs.get(g.a).enseignant}|${g.j}|${g.p}`, g)
   }
   const trous = (occ) => { let n = 0; sem.jours.forEach((j, d) => { const o = [...Array(P).keys()].filter((p) => occ(j, p)); if (o.length) for (let p = o[0] + 1; p < o[o.length - 1]; p++) if (!occ(j, p) && sem.ouvert[d][p]) n++ }); return n }
-  let trousClasses = 0, repetitions = 0, joursEns = 0, trousEns = 0, tard = 0
+  let trousClasses = 0, repetitions = 0, joursEns = 0, trousEns = 0, tard = 0, heuresIsolees = 0, joursVidesClasses = 0, chargeMax = 0
   for (const c of classesDe(cfg)) {
     trousClasses += trous((j, p) => parClasse.has(`${c.id}|${j}|${p}`))
-    const matin = new Set(cfg.classes?.[c.id]?.matin || [])
+    const matin = matieresDuMatin(cfg, c.id)
     sem.jours.forEach((j, d) => {
       const vus = new Map()
       for (let p = 0; p < P; p++) {
@@ -507,12 +624,19 @@ export function criteres(cfg, grille) {
         vus.set(disc, (vus.get(disc) || 0) + (suite ? 0 : 1))
       }
       for (const n of vus.values()) repetitions += n - 1
+      const h = [...Array(P).keys()].filter((p) => parClasse.get(`${c.id}|${j}|${p}`)?.a).length
+      chargeMax = Math.max(chargeMax, h)
+      if (!h) joursVidesClasses++
     })
   }
   for (const e of cfg.enseignants) {
     const occ = (j, p) => parEns.has(`${e.cle}|${j}|${p}`)
     trousEns += trous(occ)
-    joursEns += sem.jours.filter((j) => [...Array(P).keys()].some((p) => occ(j, p))).length
+    for (const j of sem.jours) {
+      const n = [...Array(P).keys()].filter((p) => occ(j, p)).length
+      if (n) joursEns++
+      if (n === 1) heuresIsolees++
+    }
   }
-  return { trousClasses, trousEnseignants: trousEns, repetitions, joursEnseignants: joursEns, matiereApresMidi: tard, cours: grille.length }
+  return { trousClasses, trousEnseignants: trousEns, repetitions, joursEnseignants: joursEns, matiereApresMidi: tard, heuresIsolees, joursVidesClasses, chargeMaxClasse: chargeMax, cours: grille.length }
 }

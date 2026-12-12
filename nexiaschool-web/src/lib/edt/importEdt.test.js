@@ -30,6 +30,13 @@ describe("lecture des cellules", () => {
     expect(() => lireCreneaux("P2-P12", horaires)).toThrow()
     expect(() => lireCreneaux("le soir tard", horaires)).toThrow()
   })
+  it("créneaux composés : « matin et début après-midi », « fin de matinée »", () => {
+    expect(lireCreneaux("matin et début après-midi", horaires)).toEqual([{ debut: "07:30", fin: "12:20" }, { debut: "13:00", fin: "13:55" }])
+    expect(lireCreneaux("Fin de matinée", horaires)).toEqual([{ debut: "09:20", fin: "12:20" }])
+    expect(lireCreneaux("début d'après-midi", horaires)).toEqual([{ debut: "13:00", fin: "13:55" }])
+    // plages qui se chevauchent : fusionnées
+    expect(lireCreneaux("07:30-10:00; 09:00-11:00", horaires)).toEqual([{ debut: "07:30", fin: "11:00" }])
+  })
   it("volume : entier de 1 à 40", () => {
     expect(lireVolume("3")).toBe(3); expect(lireVolume("3 h")).toBe(3); expect(lireVolume(4)).toBe(4)
     for (const v of ["", "0", "2,5", "41", "trois", "-2"]) expect(() => lireVolume(v)).toThrow()
@@ -75,6 +82,7 @@ describe("import des affectations", () => {
     const ligne = (n) => r.lignes.find((l) => l.numero === n)
     expect(msgs(ligne(2))).toContain("nom de l'enseignant manquant")
     expect(msgs(ligne(3))[0]).toMatch(/^classe « \{v0\} » inconnue/)
+    expect(r.classesInconnues).toEqual(["6e Z"])           // proposée à la création groupée
     expect(msgs(ligne(4))[0]).toMatch(/nombre entier/)
     expect(msgs(ligne(5))[0]).toMatch(/non travaillé/)
     expect(msgs(ligne(6))[0]).toMatch(/jours disponibles différents/)

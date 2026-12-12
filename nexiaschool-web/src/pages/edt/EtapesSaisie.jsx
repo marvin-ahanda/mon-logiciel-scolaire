@@ -100,8 +100,22 @@ export function EtapeHoraires({ etat, maj }) {
 const LIBELLES_COLONNES = { nom: "Nom", prenom: "Prénom(s)", matricule: "Matricule", discipline: "Discipline", classe: "Classe", volume: "Volume horaire",
   jours: "Jours disponibles", creneaux: "Créneaux disponibles" }
 
-export function EtapeImport({ etat, maj, ctx, validation }) {
+export function EtapeImport({ etat, maj, ctx, validation, recharger }) {
   const [erreur, setErreur] = useState(""), [lecture, setLecture] = useState(false)
+  const [creation, setCreation] = useState({})
+  const inconnues = validation?.classesInconnues || []
+  // création groupée des classes du fichier absentes de l'établissement (libellé seul ; le reste se complète dans Paramètres > Classes)
+  async function creerClasses() {
+    if (!confirm(t("Créer les {v0} classe(s) absentes de l'établissement : {v1} ?", { v0: inconnues.length, v1: inconnues.join(", ") }))) return
+    setCreation({ enCours: true })
+    try {
+      const trop = inconnues.find((x) => x.length > 50)
+      if (trop) throw new Error(t("Le nom de classe « {v0} » dépasse 50 caractères : corrigez-le dans le fichier.", { v0: trop }))
+      for (let i = 0; i < inconnues.length; i += 100) verifier(await supabase.from("classes").insert(inconnues.slice(i, i + 100).map((libelle) => ({ libelle }))))
+      await recharger()
+      setCreation({ ok: t("{v0} classe(s) créée(s). Complétez au besoin leur niveau dans Paramètres > Classes.", { v0: inconnues.length }) })
+    } catch (e) { setCreation({ erreur: e.message }) }
+  }
   const fichierRef = useRef(null)
   async function modele() {
     setErreur("")
@@ -164,6 +178,13 @@ export function EtapeImport({ etat, maj, ctx, validation }) {
             ? <div className="alert alert-success small mb-2">{etat.fichier ? t("Fichier conforme : toutes les lignes sont valides.") : t("Affectations conformes : toutes les lignes sont valides.")}{validation.nbAvertissements ? " " + t("Vérifiez les avertissements ci-dessous.") : ""}</div>
             : <div className="alert alert-danger small mb-2">{t("Le fichier contient des erreurs : aucune donnée n'est retenue tant qu'elles ne sont pas corrigées (ici à l'étape suivante, ou dans le fichier puis en le remplaçant).")}</div>}
           {(validation.global || []).map((g, i) => <div key={i} className="alert alert-danger small">{tr(g)}</div>)}
+          {!!inconnues.length && <div className="alert alert-warning small">
+            <div className="mb-2">{t("{v0} classe(s) du fichier n'existent pas encore dans l'établissement : {v1}.", { v0: inconnues.length, v1: inconnues.slice(0, 40).join(", ") + (inconnues.length > 40 ? " …" : "") })}</div>
+            <button type="button" className="btn btn-sm btn-warning" disabled={creation.enCours} onClick={creerClasses}>
+              {creation.enCours ? t("Création…") : t("Créer ces {v0} classe(s)", { v0: inconnues.length })}</button>
+            <span className="ms-2 text-muted">{t("ou corrigez leur nom dans le fichier s'il s'agit d'une faute de frappe.")}</span>
+          </div>}
+          <Alerte onFermer={() => setCreation({})}>{creation.erreur}</Alerte><Alerte type="success" onFermer={() => setCreation({})}>{creation.ok}</Alerte>
           <RapportLignes lignes={avecSouci} />
         </div>)}
     </>
@@ -322,11 +343,14 @@ function ContraintesClasses({ etat, maj, ctx, validation }) {
         <div className="card card-body mb-3">
           <h3 className="h6">{t("Limites de la classe {v0}", { v0: courant.libelle })}</h3>
           <div className="row g-2">
-            <div className="col-sm-6"><label className="form-label small" htmlFor="c-maxj">{t("Heures de cours par jour au maximum")}</label>
-              <Nombre id="c-maxj" valeur={c.max_jour} placeholder={g.max_jour} onChange={(v) => majC((x) => ({ ...x, max_jour: v }))} /></div>
-            <div className="col-sm-6"><label className="form-label small" htmlFor="c-maxc">{t("Heures consécutives d'une même matière au maximum")}</label>
-              <Nombre id="c-maxc" valeur={c.max_consecutives} placeholder={g.max_consecutives} onChange={(v) => majC((x) => ({ ...x, max_consecutives: v }))} /></div>
+            <div className="col-sm-4"><label className="form-label small" htmlFor="c-maxj">{t("Heures de cours par jour au maximum")}</label>
+              <Nombre id="c-maxj" valeur={c.max_jour} placeholder={g.max_jour ?? t("Sans limite")} onChange={(v) => majC((x) => ({ ...x, max_jour: v }))} /></div>
+            <div className="col-sm-4"><label className="form-label small" htmlFor="c-maxc">{t("Heures consécutives d'une même matière au maximum")}</label>
+              <Nombre id="c-maxc" valeur={c.max_consecutives} placeholder={g.max_consecutives ?? t("Sans limite")} onChange={(v) => majC((x) => ({ ...x, max_consecutives: v }))} /></div>
+            <div className="col-sm-4"><label className="form-label small" htmlFor="c-maxm">{t("Heures d'une même matière par jour au maximum")}</label>
+              <Nombre id="c-maxm" valeur={c.max_jour_matiere} placeholder={g.max_jour_matiere ?? t("Sans limite")} onChange={(v) => majC((x) => ({ ...x, max_jour_matiere: v }))} /></div>
           </div>
+          <p className="small text-muted mb-0 mt-2">{t("Vide = valeur générale (étape 4). Les exceptions par matière (ateliers…) se règlent à l'étape 4, « Réglages par matière ».")}</p>
         </div>
         <div className="card card-body mb-3">
           <h3 className="h6">{t("Permanences")}</h3>
@@ -346,9 +370,12 @@ function ContraintesClasses({ etat, maj, ctx, validation }) {
         </div>
         <div className="card card-body mb-3">
           <h3 className="h6">{t("Matières à placer de préférence le matin")}</h3>
-          <div className="d-flex flex-wrap gap-2">{[...courant.disciplines].sort().map((d) => (
-            <label key={d} className="form-check form-check-inline small mb-0"><input type="checkbox" className="form-check-input" checked={matin.has(d)}
-              onChange={() => majC((x) => { const s = new Set(x.matin || []); s.has(d) ? s.delete(d) : s.add(d); return { ...x, matin: [...s] } })} /> {d}</label>))}</div>
+          <p className="small text-muted">{t("Pour cette classe seulement. Pour toutes les classes à la fois, cochez la matière à l'étape 4 (« Réglages par matière ») : elle apparaît ici cochée et grisée.")}</p>
+          <div className="d-flex flex-wrap gap-2">{[...courant.disciplines].sort().map((d) => {
+            const partout = !!etat.generales.matieres?.[d]?.matin
+            return <label key={d} className="form-check form-check-inline small mb-0"><input type="checkbox" className="form-check-input" checked={partout || matin.has(d)} disabled={partout}
+              onChange={() => majC((x) => { const s = new Set(x.matin || []); s.has(d) ? s.delete(d) : s.add(d); return { ...x, matin: [...s] } })} /> {d}</label>
+          })}</div>
         </div>
         <div className="card card-body mb-3">
           <h3 className="h6">{t("Salles spécialisées exigées")}</h3>

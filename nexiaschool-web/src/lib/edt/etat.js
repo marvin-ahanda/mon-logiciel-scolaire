@@ -58,6 +58,8 @@ export function repondre(etat, validation, q, valeur) {
       const r = (x.reglagesEnseignants[q.cible.enseignant] ||= {})
       r[q.champ] = Number(valeur)
     }
+  } else if (q.cible?.matiere) {
+    x.generales = { ...x.generales, matieres: { ...(x.generales.matieres || {}), [q.cible.matiere]: { ...(x.generales.matieres?.[q.cible.matiere] || {}), [q.champ]: Number(valeur) } } }
   } else if (q.cible?.classe) {
     const c = (x.classes[q.cible.classe] ||= {})
     if (q.champ === "permanences.heures") c.permanences = { ...(c.permanences || {}), heures: Number(valeur) }

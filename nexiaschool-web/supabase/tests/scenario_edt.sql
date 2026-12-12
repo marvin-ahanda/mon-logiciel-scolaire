@@ -66,10 +66,22 @@ select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{classes}', (:'cfg'::jsonb -> 'c
 select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{affectations,0,classe_id}', to_jsonb(gen_random_uuid()::text)), :'grille', 'classe inconnue de l''établissement');
 select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{salles,0,id}', to_jsonb(gen_random_uuid()::text)), :'grille', 'salle inconnue');
 select pg_temp.refuse(:'cfg', '"rien"'::jsonb, 'grille illisible');
+-- maximum d'heures d'une même matière dans la journée (0085) : 2 h de mathématiques le lundi en 6e A
+select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{generales,classe,max_jour_matiere}', '1'), :'grille', 'trop d''heures d''une même matière dans la journée (valeur générale)');
+select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{generales,matieres}', '{"Mathématiques":{"max_jour":1}}'), :'grille', 'trop d''heures d''une même matière dans la journée (réglage de la matière)');
+select pg_temp.refuse(jsonb_set(jsonb_set(:'cfg'::jsonb, '{generales,classe,max_jour_matiere}', '3'), '{classes}', (:'cfg'::jsonb -> 'classes') || jsonb_build_object(:'classe_a', jsonb_build_object('max_jour_matiere', 1))),
+  :'grille', 'trop d''heures d''une même matière dans la journée (réglage de la classe)');
+select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{generales,matieres}', '{"Mathématiques":{"max_jour":"x"}}'), :'grille', 'réglage de matière illisible');
+select pg_temp.refuse(jsonb_set(:'cfg'::jsonb, '{generales,matieres}', '["Mathématiques"]'), :'grille', 'réglages des matières mal formés');
 
 -- versions : officialisation, publication, suppression
 select public.edt_enregistrer(jsonb_build_object('exercice_id', :'ex_a', 'periode', 'annee', 'nom', 'Version B', 'config', :'cfg'::jsonb, 'grille', :'grille'::jsonb)) ->> 'numero' as num2 \gset
 select pg_temp.verifier(:'num2' = '2', 'emploi du temps : nouvelle version numérotée 2 (les précédentes sont conservées)');
+-- le réglage de la matière l'emporte sur la valeur générale : 2 h de mathématiques acceptées malgré un maximum général de 1 h
+select public.edt_enregistrer(jsonb_build_object('exercice_id', :'ex_a', 'periode', 'annee', 'nom', 'Version C', 'grille', :'grille'::jsonb,
+  'config', jsonb_set(jsonb_set(:'cfg'::jsonb, '{generales,classe,max_jour_matiere}', '1'), '{generales,matieres}', '{"Mathématiques":{"max_jour":2},"SVT":{"max_jour":2}}'))) ->> 'id' as edt3 \gset
+select pg_temp.verifier(:'edt3' <> '', 'emploi du temps : maximum journalier propre à une matière pris en compte par le serveur');
+select public.edt_supprimer(:'edt3') \g /dev/null
 select public.edt_officialiser(:'edt1') \g /dev/null
 select (public.edt_versions(:'ex_a') -> 0 ->> 'id') as edt2 \gset
 select public.edt_officialiser(:'edt2') \g /dev/null

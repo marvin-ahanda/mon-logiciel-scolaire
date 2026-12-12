@@ -10,10 +10,11 @@ import { construireConfig, etatInitial, repondre, reprendreEtat, signature } fro
 import { verifierGrille } from "../../lib/edt/moteur.js"
 import { PERIODES_EDT } from "../../lib/edt/vues.js"
 import { EtapeDonnees, EtapeHoraires, EtapeImport } from "./EtapesSaisie.jsx"
-import { EtapeContraintes, EtapeFaisabilite, EtapeGeneration, useAnalyse } from "./EtapesReglages.jsx"
+import { EtapeContraintes, EtapeFaisabilite, EtapeGeneration, MANQUES, useAnalyse } from "./EtapesReglages.jsx"
+import { expliquerEchec } from "../../lib/edt/faisabilite.js"
 import Visionneuse from "./Visionneuse.jsx"
 import Versions from "./Versions.jsx"
-import { tr } from "./communs.jsx"
+import { Question, tr } from "./communs.jsx"
 import "./edt.css"
 
 const ETAPES = ["Horaires", "Import Excel", "Vérification des données", "Contraintes générales", "Faisabilité", "Génération", "Emploi du temps"]
@@ -131,12 +132,13 @@ function Assistant({ ctx, exercice, recharger, versVersions }) {
         <div className="alert alert-info small no-print">{t("Les données ont changé depuis la dernière génération : relancez la génération (étape 6) pour en tenir compte.")}</div>}
 
       {vue === 1 && <EtapeHoraires etat={etat} maj={maj} />}
-      {vue === 2 && <EtapeImport etat={etat} maj={maj} ctx={ctx} validation={validation} />}
+      {vue === 2 && <EtapeImport etat={etat} maj={maj} ctx={ctx} validation={validation} recharger={recharger} />}
       {vue === 3 && <EtapeDonnees etat={etat} maj={maj} ctx={ctx} validation={validation} recharger={recharger} setEtape={setEtape} />}
       {vue === 4 && <EtapeContraintes etat={etat} maj={maj} config={config} />}
       {vue === 5 && <EtapeFaisabilite etat={etat} config={config} repondreQ={repondreQ} setEtape={setEtape} analyse={analyse} />}
       {vue === 6 && <EtapeGeneration etat={etat} maj={maj} config={config} setEtape={(n) => (n === 7 ? versResultat() : setEtape(n))} repondreQ={repondreQ} />}
-      {vue === 7 && resultatValide && <Resultat etat={etat} maj={maj} config={config} exercice={exercice} etablissement={etablissement} versVersions={versVersions} />}
+      {vue === 7 && resultatValide && <Resultat etat={etat} maj={maj} config={config} exercice={exercice} etablissement={etablissement} versVersions={versVersions}
+        repondreQ={repondreQ} versGeneration={() => setEtape(6)} />}
 
       <div className="d-flex justify-content-between mt-4 no-print">
         <button type="button" className="btn btn-outline-secondary" disabled={vue === 1} onClick={() => setEtape(vue - 1)}>{t("‹ Étape précédente")}</button>
@@ -148,12 +150,15 @@ function Assistant({ ctx, exercice, recharger, versVersions }) {
 }
 
 /** Étape 7 : présentation, contrôle final et enregistrement d'une version. */
-function Resultat({ etat, maj, config, exercice, etablissement, versVersions }) {
+function Resultat({ etat, maj, config, exercice, etablissement, versVersions, repondreQ, versGeneration }) {
   const r = etat.resultat
+  // emploi du temps partiel : consultable et exportable, mais pas enregistrable (le serveur exige toutes les heures)
+  const partiel = r.complet === false && (r.manquants || []).length > 0
+  const explications = useMemo(() => (partiel ? expliquerEchec(config, r.manquants) : []), [partiel, config, r.manquants])
   const [nom, setNom] = useState(() => etat.nom || t("Proposition du {v0}", { v0: new Date().toLocaleDateString(locale()) }))
   const [periode, setPeriode] = useState(etat.periode || "annee")
   const [msg, setMsg] = useState({}), [envoi, setEnvoi] = useState(false)
-  const violations = useMemo(() => verifierGrille(config, r.grille), [config, r.grille])
+  const violations = useMemo(() => verifierGrille(config, r.grille).filter((v) => !partiel || !MANQUES.includes(v.k)), [config, r.grille, partiel])
   const entete = { etablissement: etablissement.nom, annee: exercice.libelle, periode, version: nom }
   // grille déjà enregistrée telle quelle : un second clic créerait un doublon, on demande confirmation
   const [derniere, setDerniere] = useState(null)
@@ -172,10 +177,20 @@ function Resultat({ etat, maj, config, exercice, etablissement, versVersions }) 
   const q = r.criteres
   return (
     <>
+      {partiel && <div className="alert alert-warning no-print">
+        <strong>{t("Emploi du temps partiel : {v0} heure(s) n'ont pas pu être placées.", { v0: r.manquants.length })}</strong>{" "}
+        {t("Toutes les autres heures sont placées sans enfreindre aucune contrainte obligatoire. Vous pouvez l'examiner et l'exporter ; pour l'enregistrer comme version, répondez aux questions ci-dessous puis relancez la génération.")}
+        {explications.map((x, i) => (
+          <div key={i} className="border rounded p-2 mt-2 bg-body">
+            <div className="fw-semibold small">{tr(x)}</div>
+            {!!x.raisons.length && <ul className="small mb-1">{x.raisons.map((y, k) => <li key={k}>{tr(y)}</li>)}</ul>}
+            {x.questions.map((qq) => <Question key={qq.id} q={qq} joursOuvres={config.horaires.jours} onRepondre={(a, v) => { repondreQ(a, v); versGeneration() }} />)}
+          </div>))}
+      </div>}
       {violations.length ? <div className="alert alert-danger">{t("Contrôle final : contrainte obligatoire non respectée.")}<ul className="mb-0">{violations.map((v, i) => <li key={i}>{tr(v)}</li>)}</ul></div>
-        : <div className="alert alert-success small no-print">{t("Contrôle final réussi : toutes les contraintes obligatoires sont respectées ({v0} heures placées).", { v0: r.grille.length })}
+        : !partiel && <div className="alert alert-success small no-print">{t("Contrôle final réussi : toutes les contraintes obligatoires sont respectées ({v0} heures placées).", { v0: r.grille.length })}
           {" "}{t("Heures creuses : {v0} (classes), {v1} (enseignants) · répétitions dans la journée : {v2}.", { v0: q.trousClasses, v1: q.trousEnseignants, v2: q.repetitions })}</div>}
-      <div className="card card-body mb-3 no-print">
+      {!partiel && <div className="card card-body mb-3 no-print">
         <h3 className="h6">{t("Enregistrer cette version")}</h3>
         <div className="row g-2 align-items-end">
           <div className="col-md-5"><label className="form-label small" htmlFor="v-nom">{t("Nom de la version")}</label>
@@ -189,7 +204,7 @@ function Resultat({ etat, maj, config, exercice, etablissement, versVersions }) 
           </div>
         </div>
         <Alerte onFermer={() => setMsg({})}>{msg.erreur}</Alerte><Alerte type="success" onFermer={() => setMsg({})}>{msg.ok}</Alerte>
-      </div>
+      </div>}
       <Visionneuse cfg={config} grille={r.grille} entete={entete} />
     </>
   )

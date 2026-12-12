@@ -83,6 +83,13 @@ export function lireJours(v, joursOuvres) {
   return [...res].sort()
 }
 
+const MOITIES = Object.fromEntries([
+  [["debutmatinee", "debutdematinee", "debutdelamatinee", "debutdumatin", "earlymorning"], ["matin", "debut"]],
+  [["finmatinee", "findematinee", "findelamatinee", "findumatin", "latemorning"], ["matin", "fin"]],
+  [["debutapresmidi", "debutdapresmidi", "debutdelapresmidi", "earlyafternoon"], ["apresmidi", "debut"]],
+  [["finapresmidi", "findapresmidi", "findelapresmidi", "lateafternoon"], ["apresmidi", "fin"]],
+].flatMap(([noms, v]) => noms.map((x) => [x, v])))
+
 /**
  * « 08:00-12:00 ; 14h-16h », « matin », « après-midi », « P1-P4 » -> [{ debut, fin }] ; lève une erreur lisible sinon.
  * Les plages sont exprimées en heures ; « matin » / « après-midi » se calculent avec la pause de midi.
@@ -98,6 +105,15 @@ export function lireCreneaux(v, horaires) {
     if (["matin", "lematin", "morning", "matinee"].includes(n)) { res.push({ debut: hm(debutJ), fin: hm(midi ? minutes(midi.debut) : 750) }); continue }
     if (["apresmidi", "lapresmidi", "aprem", "soir", "afternoon"].includes(n)) { res.push({ debut: hm(midi ? minutes(midi.fin) : 750), fin: hm(finJ) }); continue }
     if (["journee", "toutelajournee", "allday", "tous", "tout"].includes(n)) { res.push({ debut: hm(debutJ), fin: hm(finJ) }); continue }
+    // « début d'après-midi », « fin de matinée »… : première ou seconde moitié des périodes de la demi-journée
+    const demi = MOITIES[n]
+    if (demi) {
+      const limite = midi ? minutes(midi.debut) : 750, reprise = midi ? minutes(midi.fin) : 750
+      const per = (horaires.periodes || []).filter((q) => (demi[0] === "matin" ? minutes(q.fin) <= limite : minutes(q.debut) >= reprise))
+      if (!per.length) throw t("créneau « {v0} » : aucune période dans cette demi-journée", { v0: morceau })
+      const k = Math.ceil(per.length / 2), choisies = demi[1] === "debut" ? per.slice(0, k) : per.slice(per.length - k)
+      res.push({ debut: choisies[0].debut, fin: choisies.at(-1).fin }); continue
+    }
     const per = morceau.match(/^p?\s*(\d{1,2})\s*(?:-|–|à|a|to)\s*p?\s*(\d{1,2})$/i)
     if (per && /^p/i.test(morceau.trim())) {
       const a = +per[1], b = +per[2], P = horaires.periodes?.length || 0
@@ -110,7 +126,14 @@ export function lireCreneaux(v, horaires) {
     if (b <= a) throw t("créneau « {v0} » : la fin doit suivre le début", { v0: morceau })
     res.push({ debut: hm(a), fin: hm(b) })
   }
-  return res.sort((x, y) => minutes(x.debut) - minutes(y.debut))
+  // plages qui se chevauchent ou se suivent (« matin et début après-midi ») : fusionnées
+  res.sort((x, y) => minutes(x.debut) - minutes(y.debut))
+  const fusion = []
+  for (const r of res) {
+    const d = fusion.at(-1)
+    if (d && minutes(r.debut) <= minutes(d.fin)) { if (minutes(r.fin) > minutes(d.fin)) d.fin = r.fin } else fusion.push({ ...r })
+  }
+  return fusion
 }
 
 /** Volume horaire : nombre entier d'heures de 1 à 40 (« 3 », « 3h », « 3 heures »). */
@@ -224,9 +247,12 @@ export function validerImport(lignesBrutes, ctx) {
       discipline: l.lu.discipline, matiere_id: l.lu.matiere_id || null, volume: l.lu.volume, ligne: l.numero })
   }
   const nbErreurs = lignes.reduce((s, l) => s + l.erreurs.length, 0), nbAvertissements = lignes.reduce((s, l) => s + l.avertissements.length, 0)
+  // classes absentes de l'établissement : proposées à la création groupée (libellés tels qu'écrits dans le fichier)
+  const inconnues = new Map()
+  for (const l of lignes) { const v = String(l.valeurs.classe ?? "").trim().replace(/\s+/g, " "); if (v && !classes.has(normaliserTexte(v)) && !inconnues.has(normaliserTexte(v))) inconnues.set(normaliserTexte(v), v) }
   const ok = lignes.length > 0 && nbErreurs === 0
   return {
-    lignes, ok, nbErreurs, nbAvertissements, global: lignes.length ? [] : [t("Aucune ligne de données dans le fichier.")],
+    lignes, ok, nbErreurs, nbAvertissements, classesInconnues: [...inconnues.values()].sort((a, b) => a.localeCompare(b, "fr", { numeric: true })), global: lignes.length ? [] : [t("Aucune ligne de données dans le fichier.")],
     enseignants: ok ? enseignants : [], affectations: ok ? affectations : [],
     recap: { lignes: lignes.length, enseignants: enseignants.length, classes: new Set(affectations.map((a) => a.classe_id)).size, heures: affectations.reduce((s, a) => s + a.volume, 0) },
   }

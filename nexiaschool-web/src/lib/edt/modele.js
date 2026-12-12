@@ -10,10 +10,13 @@
 //   enseignants: [{ cle, nom, prenom, matricule, personnel_id, jours: [], creneaux: [{ debut, fin }],
 //                   max_jour, max_consecutives, max_semaine, jours_preferes: [] }],
 //   affectations: [{ id, enseignant, classe_id, classe, discipline, matiere_id, volume }],
-//   classes: { [classe_id]: { libelle, max_jour, max_consecutives, interdits: ["j-p"], matin: [discipline],
+//   classes: { [classe_id]: { libelle, max_jour, max_consecutives, max_jour_matiere, interdits: ["j-p"], matin: [discipline],
 //                             salles: { [discipline]: type }, permanences: { heures, jours: [], debut, fin, eviter_extremites } } },
 //   generales: { enseignant: { max_jour, max_consecutives, max_semaine, disponibilites: "strictes"|"preferences" },
-//                classe: { max_jour, max_consecutives }, priorites: { [critere]: "haute"|"moyenne"|"faible"|"ignoree" } }
+//                classe: { max_jour, max_consecutives, max_jour_matiere },
+//                matieres: { [discipline]: { max_jour, matin } },          // réglages d'une matière, valables dans toutes les classes
+//                priorites: { [critere]: "haute"|"moyenne"|"faible"|"ignoree" } }
+// Un maximum vide (null) signifie « sans limite » : la journée entière.
 // }
 // Grille (résultat) : [{ c: classe_id, j: jour (1..7), p: période (0..), a: id d'affectation | null (permanence), s: salle_id | null }]
 
@@ -30,6 +33,7 @@ export const CRITERES = [
   ["disponibilites", "Respecter les disponibilités des enseignants (si elles sont de simples souhaits)", "haute"],
   ["trous_enseignants", "Éviter les heures creuses des enseignants", "moyenne"],
   ["fragmentation", "Regrouper les cours d'un enseignant sur peu de jours", "moyenne"],
+  ["journees_chargees", "Éviter les journées surchargées et les heures isolées des enseignants", "moyenne"],
   ["equilibre", "Équilibrer la charge des classes d'un jour à l'autre", "moyenne"],
   ["matin", "Placer le matin les matières choisies", "moyenne"],
   ["preferences", "Respecter les jours préférés des enseignants", "faible"],
@@ -72,8 +76,11 @@ export function configParDefaut() {
   return {
     horaires, salles: [], enseignants: [], affectations: [], classes: {},
     generales: {
-      enseignant: { max_jour: 6, max_consecutives: 4, max_semaine: 30, disponibilites: "strictes" },
-      classe: { max_jour: 8, max_consecutives: 2 },
+      // pas de maximum journalier ni hebdomadaire imposé par défaut : les volumes viennent du fichier des affectations,
+      // et les journées trop chargées sont évitées par l'optimisation (critère « journées surchargées »)
+      enseignant: { max_jour: null, max_consecutives: 4, max_semaine: null, disponibilites: "strictes" },
+      classe: { max_jour: null, max_consecutives: 2, max_jour_matiere: 2 },
+      matieres: {},
       priorites: Object.fromEntries(CRITERES.map(([k, , p]) => [k, p])),
     },
   }
@@ -87,6 +94,7 @@ export function completerConfig(c) {
   x.generales = {
     enseignant: { ...d.generales.enseignant, ...(c?.generales?.enseignant || {}) },
     classe: { ...d.generales.classe, ...(c?.generales?.classe || {}) },
+    matieres: c?.generales?.matieres && typeof c.generales.matieres === "object" && !Array.isArray(c.generales.matieres) ? { ...c.generales.matieres } : {},
     priorites: { ...d.generales.priorites, ...(c?.generales?.priorites || {}) },
   }
   x.salles = Array.isArray(x.salles) ? x.salles : []
@@ -207,6 +215,24 @@ export function reglageEnseignant(cfg, e, k) {
 export function reglageClasse(cfg, classeId, k) {
   const v = cfg.classes?.[classeId]?.[k]
   return v === null || v === undefined || v === "" ? cfg.generales.classe[k] : Number(v)
+}
+
+const vide = (v) => v === null || v === undefined || v === ""
+/**
+ * Maximum d'heures d'une même matière dans la journée d'une classe : réglage de la matière (toutes classes), sinon
+ * réglage de la classe, sinon valeur générale ; null = sans limite. Même règle que le serveur.
+ */
+export function limiteMatiere(cfg, classeId, discipline) {
+  const m = cfg.generales.matieres?.[discipline]?.max_jour
+  if (!vide(m)) return Number(m)
+  const v = reglageClasse(cfg, classeId, "max_jour_matiere")
+  return vide(v) ? null : Number(v)
+}
+/** Matières à placer de préférence le matin dans une classe : choix de la classe et matières cochées pour toutes les classes. */
+export function matieresDuMatin(cfg, classeId) {
+  const s = new Set(cfg.classes?.[classeId]?.matin || [])
+  for (const [d, r] of Object.entries(cfg.generales.matieres || {})) if (r?.matin) s.add(d)
+  return s
 }
 
 /** Type de salle exigé pour une discipline dans une classe (salle spécialisée), ou "". */

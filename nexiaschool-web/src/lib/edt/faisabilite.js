@@ -3,7 +3,7 @@
 // Les contrôles sont des conditions nécessaires exactes (flots maximaux) : une erreur signalée ici rend la génération
 // impossible ; l'absence d'erreur ne garantit pas une solution (le moteur le dira, avec un diagnostic).
 // Aucune contrainte obligatoire n'est jamais assouplie automatiquement : seules les réponses de l'utilisateur modifient la configuration.
-import { classesDe, coursAPlacer, erreursHoraires, nomEnseignant, NOM_JOUR, reglageClasse, reglageEnseignant, semaine, t } from "./modele.js"
+import { classesDe, coursAPlacer, erreursHoraires, limiteMatiere, nomEnseignant, NOM_JOUR, normaliserTexte, reglageClasse, reglageEnseignant, semaine, t } from "./modele.js"
 import { preparer } from "./moteur.js"
 
 /** Flot maximal (Dinic) sur un petit graphe : arcs [de, vers, capacité]. */
@@ -35,6 +35,7 @@ export function flotMax(n, arcs, source, puits) {
  * avec au plus maxJour cours par jour (calcul exact par flot maximal).
  */
 function placementPossible(I, lecons, maxJour) {
+  const parJour = Array.isArray(maxJour) ? maxJour : Array(I.D).fill(maxJour)
   if (!lecons.length) return 0
   const S = I.S, D = I.D
   const nL = lecons.length, src = 0, puits = 1, offL = 2, offS = offL + nL, offJ = offS + S
@@ -44,11 +45,27 @@ function placementPossible(I, lecons, maxJour) {
     for (const s of I.domaine[l]) arcs.push([offL + i, offS + s, 1])
   })
   for (let s = 0; s < S; s++) arcs.push([offS + s, offJ + ((s / I.P) | 0), 1])
-  for (let d = 0; d < D; d++) arcs.push([offJ + d, puits, maxJour])
+  for (let d = 0; d < D; d++) arcs.push([offJ + d, puits, parJour[d]])
   return flotMax(offJ + D, arcs, src, puits)
 }
 
 const jourListe = (js) => js.map((j) => NOM_JOUR[j]).join(", ")
+
+/**
+ * Heures possibles dans une journée avec au plus maxCons heures d'affilée, sur les créneaux libres[p] de ce jour :
+ * chaque suite de n créneaux qui s'enchaînent en accueille au plus n - ⌊n / (maxCons + 1)⌋ (une coupure toutes les maxCons heures).
+ */
+export function capaciteConsecutive(sem, d, libres, maxCons) {
+  let total = 0, n = 0
+  const fin = () => { total += n - Math.floor(n / (maxCons + 1)); n = 0 }
+  for (let p = 0; p < sem.P; p++) {
+    if (!libres[p]) { fin(); continue }
+    n++
+    if (!sem.contigu[d][p]) fin()
+  }
+  fin()
+  return total
+}
 
 /**
  * Analyse complète. Renvoie { ok, erreurs: [message + questions], avertissements, chiffres: { classes, enseignants, salles, total } }.
@@ -110,7 +127,11 @@ export function analyser(cfg) {
     const dispo = new Set(); sem.jours.forEach((j, d) => { for (let p = 0; p < sem.P; p++) if (sem.ouvert[d][p] && (!I.strict || I.dispo[ei][d * sem.P + p])) dispo.add(d * sem.P + p) })
     const joursDispo = sem.jours.filter((j, d) => [...dispo].some((s) => ((s / sem.P) | 0) === d))
     const capJour = joursDispo.reduce((s, j) => s + Math.min(maxJour, [...dispo].filter((x) => sem.jours[(x / sem.P) | 0] === j).length), 0)
-    const possibles = placementPossible(I, ls, maxJour)
+    // avec la limite d'heures consécutives : une coupure toutes les maxCons heures dans chaque demi-journée
+    const maxCons = I.maxConsE[ei]
+    const capCons = sem.jours.map((j, d) => Math.min(maxJour, capaciteConsecutive(sem, d, [...Array(sem.P).keys()].map((p) => dispo.has(d * sem.P + p)), maxCons)))
+    const capSemCons = capCons.reduce((a, b) => a + b, 0)
+    const possibles = placementPossible(I, ls, capCons)
     chiffresEns.push({ cle: e.cle, nom, heures: ls.length, disponibles: dispo.size, jours: joursDispo.length, maxJour, maxSemaine: maxSem, capJour, taux: dispo.size ? Math.round((ls.length / dispo.size) * 100) : 100 })
     const qJours = { id: `jours-${e.cle}`, type: "jours", cible: { enseignant: e.cle }, champ: "jours", valeur: e.jours?.length ? e.jours : sem.jours,
       libelle: t("Quels jours {v0} peut-il ou peut-elle réellement assurer des cours ?", { v0: nom }) }
@@ -124,6 +145,10 @@ export function analyser(cfg) {
       erreurs.push({ ...t("{v0} : {v1} heures de cours, mais au plus {v2} heures par jour sur {v3} jour(s) disponible(s).", { v0: nom, v1: ls.length, v2: maxJour, v3: joursDispo.length }), cible: { enseignant: e.cle },
         questions: [qJours, { id: `mj-${e.cle}`, type: "nombre", cible: { enseignant: e.cle }, champ: "max_jour", valeur: maxJour, min: 1, max: sem.P,
           libelle: t("Quel maximum d'heures par jour accepter pour {v0} ?", { v0: nom }) }] })
+    } else if (ls.length > capSemCons) {
+      erreurs.push({ ...t("{v0} : {v1} heures de cours, mais au plus {v2} heures sur ses créneaux disponibles avec {v3} heures consécutives au maximum (une coupure est nécessaire toutes les {v3} heures).", { v0: nom, v1: ls.length, v2: capSemCons, v3: maxCons }), cible: { enseignant: e.cle },
+        questions: [{ id: `mc-${e.cle}`, type: "nombre", cible: { enseignant: e.cle }, champ: "max_consecutives", valeur: maxCons, min: 1, max: sem.P,
+          libelle: t("Combien d'heures consécutives accepter pour {v0} ?", { v0: nom }) }, qJours] })
     } else if (possibles < ls.length) {
       erreurs.push({ ...t("{v0} : ses disponibilités ne coïncident pas assez avec les créneaux de ses classes : {v1} heures plaçables sur {v2}.", { v0: nom, v1: possibles, v2: ls.length }), cible: { enseignant: e.cle }, questions: [qJours] })
     } else if (ls.length / Math.max(1, dispo.size) > 0.9) {
@@ -139,6 +164,35 @@ export function analyser(cfg) {
       cible: { affectation: a.id }, questions: e ? [{ id: `jours-${e.cle}-${a.id}`, type: "jours", cible: { enseignant: e.cle }, champ: "jours", valeur: e.jours?.length ? e.jours : sem.jours,
         libelle: t("Quels jours {v0} peut-il ou peut-elle réellement assurer des cours ?", { v0: nomEnseignant(e) }) }] : [] })
   }
+
+  // --- matières d'une classe : maximum d'heures par jour et heures consécutives d'une même matière
+  const parClasseMatiere = new Map()
+  for (const l of lecons) if (l.type === "cours") { const k = `${l.cls}|${l.disc}`; (parClasseMatiere.get(k) || parClasseMatiere.set(k, []).get(k)).push(l.id) }
+  const signalees = new Set()
+  for (const [k, ls] of parClasseMatiere) {
+    const [cls, disc] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)]
+    const ci = I.idxC.get(cls), maxMat = limiteMatiere(cfg, cls, disc) || sem.P, maxCons = I.maxConsC[ci]
+    const domaine = new Set(ls.flatMap((l) => I.domaine[l]))
+    const cap = sem.jours.reduce((s, _, d) => s + Math.min(maxMat, capaciteConsecutive(sem, d, [...Array(sem.P).keys()].map((p) => domaine.has(d * sem.P + p)), maxCons)), 0)
+    if (ls.length <= cap) continue
+    const libelle = cfg.affectations.find((a) => a.classe_id === cls)?.classe || ""
+    const jours = sem.jours.filter((_, d) => [...domaine].some((x) => ((x / sem.P) | 0) === d)).length
+    const profs = [...new Set(ls.map((l) => I.cours[l].ens).filter(Boolean))].map((k) => cfg.enseignants.find((e) => e.cle === k)).filter((e) => e && e.jours?.length)
+    erreurs.push({ ...t("{v0} en {v1} : {v2} heures par semaine sur {v6} jour(s) possible(s), mais au plus {v3} heures avec {v4} heure(s) de cette matière par jour et {v5} heure(s) d'affilée.", { v0: disc, v1: libelle, v2: ls.length, v3: cap, v4: maxMat, v5: maxCons, v6: jours }),
+      cible: { matiere: disc, classe: cls },
+      questions: [...profs.map((e) => ({ id: `jours-${e.cle}-${cls}-${normaliserTexte(disc)}`, type: "jours", cible: { enseignant: e.cle }, champ: "jours", valeur: e.jours,
+        libelle: t("Quels jours {v0} peut-il ou peut-elle réellement assurer des cours ?", { v0: nomEnseignant(e) }) })), ...(signalees.has(disc) ? [] : [{ id: `mat-${normaliserTexte(disc)}`, type: "nombre", cible: { matiere: disc }, champ: "max_jour", valeur: maxMat, min: 1, max: sem.P,
+        libelle: t("Combien d'heures de {v0} par jour au maximum accepter (dans toutes les classes) ?", { v0: disc }) }])] })
+    signalees.add(disc)
+  }
+  // une même matière confiée à plusieurs enseignants dans une classe : souvent un doublon du fichier
+  const partages = []
+  const parCouple = new Map()
+  for (const a of cfg.affectations) { const k = `${a.classe_id}|${normaliserTexte(a.discipline)}`; (parCouple.get(k) || parCouple.set(k, []).get(k)).push(a) }
+  for (const as of parCouple.values()) if (new Set(as.map((a) => a.enseignant)).size > 1)
+    partages.push(`${as[0].discipline} en ${as[0].classe} (${as.map((a) => nomEnseignant(cfg.enseignants.find((e) => e.cle === a.enseignant))).join(", ")})`)
+  if (partages.length) avert.push(t("{v0} matière(s) d'une classe sont confiées à plusieurs enseignants : {v1}{v2}. Vérifiez que ce n'est pas un doublon du fichier (les heures s'additionnent).",
+    { v0: partages.length, v1: partages.slice(0, 8).join(" ; "), v2: partages.length > 8 ? " …" : "" }))
 
   // --- salles spécialisées
   const chiffresSalles = []
@@ -183,6 +237,8 @@ export function appliquerReponse(cfg, q, valeur) {
     else c[q.champ] = Number(valeur)
   } else if (q.cible.affectation) {
     const a = x.affectations.find((y) => y.id === q.cible.affectation); if (a) a[q.champ] = Number(valeur)
+  } else if (q.cible.matiere) {
+    x.generales.matieres = { ...(x.generales.matieres || {}), [q.cible.matiere]: { ...(x.generales.matieres?.[q.cible.matiere] || {}), [q.champ]: Number(valeur) } }
   }
   return x
 }
@@ -203,6 +259,7 @@ export function expliquerEchec(cfg, nonPlaces) {
     salle_occupee: t("les salles spécialisées sont déjà toutes occupées"),
     classe_max_jour: t("la classe atteint son maximum d'heures par jour"),
     enseignant_max_jour: t("l'enseignant atteint son maximum d'heures par jour"),
+    matiere_max_jour: t("la classe a déjà le maximum d'heures de cette matière dans la journée"),
     aucun_creneau: t("aucun créneau autorisé"),
     salle_absente: t("aucune salle du type exigé"),
   }
@@ -215,6 +272,8 @@ export function expliquerEchec(cfg, nonPlaces) {
       libelle: t("Quels jours {v0} peut-il ou peut-elle réellement assurer des cours ?", { v0: nomEnseignant(e) }) })
     if (e && g.raisons.enseignant_max_jour) questions.push({ id: `mj-${e.cle}`, type: "nombre", cible: { enseignant: e.cle }, champ: "max_jour", valeur: reglageEnseignant(cfg, e, "max_jour"), min: 1, max: 16,
       libelle: t("Quel maximum d'heures par jour accepter pour {v0} ?", { v0: nomEnseignant(e) }) })
+    if (g.raisons.matiere_max_jour) questions.push({ id: `mat-${normaliserTexte(g.cours.disc)}`, type: "nombre", cible: { matiere: g.cours.disc }, champ: "max_jour", valeur: limiteMatiere(cfg, g.cours.cls, g.cours.disc) || cfg.horaires.periodes.length, min: 1, max: 16,
+      libelle: t("Combien d'heures de {v0} par jour au maximum accepter (dans toutes les classes) ?", { v0: g.cours.disc }) })
     if (g.raisons.classe_max_jour) questions.push({ id: `cmax-${g.cours.cls}`, type: "nombre", cible: { classe: g.cours.cls }, champ: "max_jour", valeur: reglageClasse(cfg, g.cours.cls, "max_jour"), min: 1, max: 16,
       libelle: t("Quel maximum d'heures de cours par jour accepter pour la classe {v0} ?", { v0: libelleClasse(g.cours.cls) }) })
     return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { configParDefaut, genererPeriodes, lignesGrille, semaine } from "./modele.js"
+import { configParDefaut, genererPeriodes, lignesGrille, limiteMatiere, matieresDuMatin, semaine } from "./modele.js"
 import { criteres, resoudre, verifierGrille } from "./moteur.js"
-import { analyser, appliquerReponse, expliquerEchec } from "./faisabilite.js"
+import { analyser, appliquerReponse, capaciteConsecutive, expliquerEchec } from "./faisabilite.js"
 import { etablissementEssai } from "./jeuEssai.js"
 
 /** Petite configuration : 2 classes, 3 enseignants, 5 jours de 7 périodes. */
@@ -173,4 +173,79 @@ describe("scénario réaliste", () => {
     expect(q.cours).toBe(a.chiffres.total.heures)
     expect(q.trousClasses).toBeLessThanOrEqual(5)
   }, 30000)
+})
+
+describe("maximum d'heures d'une même matière par jour", () => {
+  it("réglage de la matière, sinon de la classe, sinon valeur générale", () => {
+    const cfg = petite()
+    expect(limiteMatiere(cfg, "c1", "Mathématiques")).toBe(2)            // valeur générale par défaut
+    cfg.classes.c1.max_jour_matiere = 3
+    expect(limiteMatiere(cfg, "c1", "Mathématiques")).toBe(3)
+    cfg.generales.matieres = { Mathématiques: { max_jour: 1, matin: true } }
+    expect(limiteMatiere(cfg, "c1", "Mathématiques")).toBe(1)
+    expect(matieresDuMatin(cfg, "c2").has("Mathématiques")).toBe(true)  // « le matin » coché pour toutes les classes
+    cfg.generales.classe.max_jour_matiere = null; cfg.generales.matieres = {}; delete cfg.classes.c1.max_jour_matiere
+    expect(limiteMatiere(cfg, "c1", "Mathématiques")).toBe(null)          // sans limite
+  })
+  it("le moteur ne dépasse jamais la limite et le contrôle détecte un dépassement", () => {
+    const cfg = etablissementEssai({ classes: 12, graine: 3 })
+    cfg.generales.classe.max_consecutives = 3; cfg.generales.classe.max_jour_matiere = 1
+    cfg.generales.matieres = { Mathématiques: { max_jour: 2 }, Français: { max_jour: 2 } }
+    const r = resoudre(cfg, { graine: 2, intensite: 0.3 })
+    expect(r.complet).toBe(true)
+    expect(verifierGrille(cfg, r.grille)).toEqual([])
+    const affs = new Map(cfg.affectations.map((a) => [a.id, a])), n = new Map()
+    for (const g of r.grille.filter((x) => x.a)) { const k = `${g.c}|${g.j}|${affs.get(g.a).discipline}`; n.set(k, (n.get(k) || 0) + 1) }
+    for (const [k, v] of n) expect(v).toBeLessThanOrEqual(/Mathématiques|Français/.test(k) ? 2 : 1)
+    const g = structuredClone(r.grille), maths = g.filter((x) => affs.get(x.a)?.discipline === "Anglais" && x.c === "c1")
+    maths[1].j = maths[0].j                               // deux heures d'anglais le même jour (créneau quelconque)
+    maths[1].p = [...Array(7).keys()].find((p) => !g.some((x) => x.c === "c1" && x.j === maths[0].j && x.p === p)) ?? maths[1].p
+    expect(verifierGrille(cfg, g).map((x) => x.k)).toContain("Trop d'heures d'une même matière dans la journée pour une classe.")
+  })
+  it("faisabilité : volume impossible avec la limite journalière, question sur la matière", () => {
+    const cfg = petite(); cfg.generales.classe.max_jour_matiere = 1
+    cfg.affectations[0].volume = 6                        // 6 h de mathématiques sur 5 jours à 1 h par jour
+    const a = analyser(cfg)
+    const e = a.erreurs.find((x) => x.cible?.matiere === "Mathématiques")
+    expect(e).toBeTruthy()
+    const q = e.questions.find((x) => x.champ === "max_jour")
+    expect(q.cible).toEqual({ matiere: "Mathématiques" })
+    expect(analyser(appliquerReponse(cfg, q, 2)).erreurs.some((x) => x.cible?.matiere === "Mathématiques")).toBe(false)
+  })
+})
+
+describe("faisabilité : heures consécutives et enseignants partagés", () => {
+  it("capacité d'une journée avec une coupure toutes les n heures", () => {
+    const s = semaine(configParDefaut().horaires)          // 5 périodes le matin, 2 l'après-midi
+    expect(capaciteConsecutive(s, 0, Array(7).fill(true), 2)).toBe(4 + 2)
+    expect(capaciteConsecutive(s, 0, Array(7).fill(true), 7)).toBe(7)
+    expect(capaciteConsecutive(s, 0, [true, true, false, true, true, true, true], 1)).toBe(1 + 1 + 1)
+  })
+  it("enseignant dont la charge dépasse ce que permettent ses heures consécutives : bloquant, avec question", () => {
+    const cfg = petite()
+    cfg.enseignants[1].jours = [1]; cfg.affectations[2].volume = 7   // 7 h un seul jour, 7 périodes (5 + 2)
+    cfg.generales.enseignant.max_consecutives = 2                   // matin : 4 h au plus, après-midi : 2 h
+    const e = analyser(cfg).erreurs.find((x) => x.cible?.enseignant === "e2")
+    expect(e.k).toMatch(/heures consécutives au maximum/)
+    expect(e.questions[0]).toMatchObject({ champ: "max_consecutives" })
+  })
+  it("une matière confiée à plusieurs enseignants dans une classe est signalée", () => {
+    const cfg = petite()
+    cfg.affectations.push({ id: "a9", enseignant: "e3", classe_id: "c1", classe: "6e A", discipline: "Mathématiques", volume: 1 })
+    expect(analyser(cfg).avertissements.some((w) => /plusieurs enseignants/.test(w.k))).toBe(true)
+  })
+})
+
+describe("emploi du temps partiel", () => {
+  it("heures impossibles : le reste est placé sans violation et optimisé (pas d'heures creuses inutiles)", () => {
+    const cfg = etablissementEssai({ classes: 15, graine: 4 })
+    // un enseignant disponible le seul lundi avec 9 h : 2 h au moins ne peuvent pas être placées
+    cfg.enseignants.push({ cle: "ex", nom: "Fouda", prenom: "Luc", jours: [1], creneaux: [] })
+    cfg.affectations.push(...["c1", "c2", "c3"].map((c, i) => ({ id: `ax${i}`, enseignant: "ex", classe_id: c, classe: c, discipline: "Allemand", volume: 3 })))
+    const r = resoudre(cfg, { graine: 1, intensite: 0.3 })
+    expect(r.complet).toBe(false)
+    expect(r.nonPlaces.length).toBeGreaterThanOrEqual(2)
+    expect(verifierGrille(cfg, r.grille).every((v) => /Volume horaire/.test(v.k))).toBe(true)
+    expect(r.criteres.trousClasses).toBeLessThanOrEqual(15)
+  })
 })

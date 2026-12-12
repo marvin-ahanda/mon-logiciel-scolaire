@@ -11,11 +11,26 @@ import { ChoixJours, Nombre, Occupation, Question, tr } from "./communs.jsx"
 export function EtapeContraintes({ etat, maj, config }) {
   const g = etat.generales
   const majG = (groupe, k, v) => maj((e) => ({ ...e, resultat: null, generales: { ...e.generales, [groupe]: { ...e.generales[groupe], [k]: v } } }))
+  const majM = (disc, k, v) => maj((e) => {
+    const m = { ...(e.generales.matieres || {}) }, x = { ...(m[disc] || {}), [k]: v }
+    if (x.max_jour === null || x.max_jour === undefined) delete x.max_jour
+    if (!x.matin) delete x.matin
+    if (Object.keys(x).length) m[disc] = x; else delete m[disc]
+    return { ...e, resultat: null, generales: { ...e.generales, matieres: m } }
+  })
   const majR = (cle, k, v) => maj((e) => ({ ...e, resultat: null, reglagesEnseignants: { ...e.reglagesEnseignants, [cle]: { ...(e.reglagesEnseignants[cle] || {}), [k]: v } } }))
   const [recherche, setRecherche] = useState("")
   const heures = useMemo(() => { const m = new Map(); for (const a of config.affectations) m.set(a.enseignant, (m.get(a.enseignant) || 0) + Number(a.volume)); return m }, [config])
   const q = normaliserTexte(recherche)
   const ens = config.enseignants.filter((e) => !q || normaliserTexte(nomEnseignant(e)).includes(q))
+  const sansLimite = t("Sans limite")
+  // matières de l'établissement présentes dans les affectations, avec leurs classes et leur volume
+  const matieres = useMemo(() => {
+    const m = new Map()
+    for (const a of config.affectations) { const x = m.get(a.discipline) || { nom: a.discipline, classes: new Set(), maxVol: 0 }; x.classes.add(a.classe_id); x.maxVol = Math.max(x.maxVol, Number(a.volume)); m.set(a.discipline, x) }
+    return [...m.values()].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+  }, [config])
+  const gm = g.matieres || {}
   return (
     <div className="row g-3">
       <div className="col-lg-6">
@@ -23,11 +38,11 @@ export function EtapeContraintes({ etat, maj, config }) {
           <h3 className="h6">{t("Enseignants (valeurs générales)")}</h3>
           <div className="row g-2 mb-2">
             <div className="col-4"><label className="form-label small" htmlFor="g-ej">{t("Heures par jour au maximum")}</label>
-              <Nombre id="g-ej" valeur={g.enseignant.max_jour} onChange={(v) => majG("enseignant", "max_jour", v)} /></div>
+              <Nombre id="g-ej" valeur={g.enseignant.max_jour} placeholder={sansLimite} onChange={(v) => majG("enseignant", "max_jour", v)} /></div>
             <div className="col-4"><label className="form-label small" htmlFor="g-ec">{t("Heures consécutives au maximum")}</label>
               <Nombre id="g-ec" valeur={g.enseignant.max_consecutives} onChange={(v) => majG("enseignant", "max_consecutives", v)} /></div>
             <div className="col-4"><label className="form-label small" htmlFor="g-es">{t("Heures par semaine au maximum")}</label>
-              <Nombre id="g-es" max={80} valeur={g.enseignant.max_semaine} onChange={(v) => majG("enseignant", "max_semaine", v)} /></div>
+              <Nombre id="g-es" max={80} valeur={g.enseignant.max_semaine} placeholder={sansLimite} onChange={(v) => majG("enseignant", "max_semaine", v)} /></div>
           </div>
           <div className="form-label small mb-1">{t("Disponibilités déclarées dans le fichier")}</div>
           {[["strictes", t("Strictes : aucun cours en dehors (indisponibilités)")], ["preferences", t("Souhaits : respectés autant que possible (préférences)")]].map(([k, lib]) => (
@@ -37,11 +52,26 @@ export function EtapeContraintes({ etat, maj, config }) {
         <div className="card card-body mb-3">
           <h3 className="h6">{t("Classes (valeurs générales)")}</h3>
           <div className="row g-2">
-            <div className="col-6"><label className="form-label small" htmlFor="g-cj">{t("Heures de cours par jour au maximum")}</label>
-              <Nombre id="g-cj" valeur={g.classe.max_jour} onChange={(v) => majG("classe", "max_jour", v)} /></div>
-            <div className="col-6"><label className="form-label small" htmlFor="g-cc">{t("Heures consécutives d'une même matière au maximum")}</label>
-              <Nombre id="g-cc" valeur={g.classe.max_consecutives} onChange={(v) => majG("classe", "max_consecutives", v)} /></div>
+            <div className="col-4"><label className="form-label small" htmlFor="g-cj">{t("Heures de cours par jour au maximum")}</label>
+              <Nombre id="g-cj" valeur={g.classe.max_jour} placeholder={sansLimite} onChange={(v) => majG("classe", "max_jour", v)} /></div>
+            <div className="col-4"><label className="form-label small" htmlFor="g-cc">{t("Heures consécutives d'une même matière au maximum")}</label>
+              <Nombre id="g-cc" valeur={g.classe.max_consecutives} placeholder={sansLimite} onChange={(v) => majG("classe", "max_consecutives", v)} /></div>
+            <div className="col-4"><label className="form-label small" htmlFor="g-cm">{t("Heures d'une même matière par jour au maximum")}</label>
+              <Nombre id="g-cm" valeur={g.classe.max_jour_matiere} placeholder={sansLimite} onChange={(v) => majG("classe", "max_jour_matiere", v)} /></div>
           </div>
+          <p className="small text-muted mb-0 mt-2">{t("Une récréation n'interrompt pas les heures consécutives ; la pause de midi et les interruptions, si. Vide = sans limite.")}</p>
+        </div>
+        <div className="card card-body mb-3">
+          <h3 className="h6">{t("Réglages par matière (toutes les classes)")}</h3>
+          <p className="small text-muted">{t("Exception au maximum journalier pour une matière (ateliers, travaux pratiques…) et matières à placer de préférence le matin. Vide = valeur générale des classes.")}</p>
+          <div className="edt-liste-ens"><table className="table table-sm small align-middle mb-0">
+            <thead><tr><th>{t("Matière")}</th><th>{t("Classes")}</th><th style={{ width: 120 }}>{t("Heures par jour au maximum")}</th><th>{t("Le matin")}</th></tr></thead>
+            <tbody>{matieres.map((m) => (
+              <tr key={m.nom}><td>{m.nom}</td><td>{m.classes.size}</td>
+                <td><Nombre id={`m-j-${normaliserTexte(m.nom)}`} label={t("Heures de {v0} par jour au maximum", { v0: m.nom })} valeur={gm[m.nom]?.max_jour}
+                  placeholder={g.classe.max_jour_matiere ?? sansLimite} onChange={(v) => majM(m.nom, "max_jour", v)} /></td>
+                <td><input type="checkbox" className="form-check-input" aria-label={t("Placer {v0} de préférence le matin", { v0: m.nom })} checked={!!gm[m.nom]?.matin}
+                  onChange={(e) => majM(m.nom, "matin", e.target.checked)} /></td></tr>))}</tbody></table></div>
         </div>
         <div className="card card-body">
           <h3 className="h6">{t("Priorités des contraintes de confort")}</h3>
@@ -63,9 +93,9 @@ export function EtapeContraintes({ etat, maj, config }) {
               <details key={e.cle} className="border rounded p-2 mb-2">
                 <summary className="small"><strong>{nomEnseignant(e)}</strong> · {heures.get(e.cle) || 0} h · {e.jours?.length ? e.jours.map((j) => t(NOM_JOUR[j]).slice(0, 3)).join(", ") : t("tous les jours")}</summary>
                 <div className="row g-2 mt-1">
-                  <div className="col-4"><label className="form-label small" htmlFor={`r-j-${e.cle}`}>{t("Max./jour")}</label><Nombre id={`r-j-${e.cle}`} valeur={r.max_jour} placeholder={g.enseignant.max_jour} onChange={(v) => majR(e.cle, "max_jour", v)} /></div>
-                  <div className="col-4"><label className="form-label small" htmlFor={`r-c-${e.cle}`}>{t("Max. consécutives")}</label><Nombre id={`r-c-${e.cle}`} valeur={r.max_consecutives} placeholder={g.enseignant.max_consecutives} onChange={(v) => majR(e.cle, "max_consecutives", v)} /></div>
-                  <div className="col-4"><label className="form-label small" htmlFor={`r-s-${e.cle}`}>{t("Max./semaine")}</label><Nombre id={`r-s-${e.cle}`} max={80} valeur={r.max_semaine} placeholder={g.enseignant.max_semaine} onChange={(v) => majR(e.cle, "max_semaine", v)} /></div>
+                  <div className="col-4"><label className="form-label small" htmlFor={`r-j-${e.cle}`}>{t("Max./jour")}</label><Nombre id={`r-j-${e.cle}`} valeur={r.max_jour} placeholder={g.enseignant.max_jour ?? sansLimite} onChange={(v) => majR(e.cle, "max_jour", v)} /></div>
+                  <div className="col-4"><label className="form-label small" htmlFor={`r-c-${e.cle}`}>{t("Max. consécutives")}</label><Nombre id={`r-c-${e.cle}`} valeur={r.max_consecutives} placeholder={g.enseignant.max_consecutives ?? sansLimite} onChange={(v) => majR(e.cle, "max_consecutives", v)} /></div>
+                  <div className="col-4"><label className="form-label small" htmlFor={`r-s-${e.cle}`}>{t("Max./semaine")}</label><Nombre id={`r-s-${e.cle}`} max={80} valeur={r.max_semaine} placeholder={g.enseignant.max_semaine ?? sansLimite} onChange={(v) => majR(e.cle, "max_semaine", v)} /></div>
                 </div>
                 <div className="mt-2 d-flex flex-wrap gap-2 align-items-center"><span className="small text-muted">{t("Jours préférés :")}</span>
                   <ChoixJours jours={etat.horaires.jours} valeur={r.jours_preferes} onChange={(v) => majR(e.cle, "jours_preferes", v)} /></div>
@@ -116,6 +146,8 @@ export function EtapeFaisabilite({ etat, config, repondreQ, setEtape, analyse })
 export const useAnalyse = (config, actif) => useMemo(() => (actif ? analyser(config) : null), [config, actif])
 
 // --- Étape 6 : génération --------------------------------------------------------------------------------------------
+/** Contrôles qui ne signalent que des heures manquantes (et non une contrainte enfreinte) dans un emploi du temps partiel. */
+export const MANQUES = ["Volume horaire non respecté pour une affectation.", "Nombre d'heures de permanence non respecté."]
 const INTENSITES = [["0.4", "Rapide"], ["1", "Normale"], ["2.5", "Approfondie"]]
 
 export function EtapeGeneration({ etat, maj, config, setEtape, repondreQ }) {
@@ -155,11 +187,15 @@ export function EtapeGeneration({ etat, maj, config, setEtape, repondreQ }) {
     setSuivi(null); setResultats([])
   }
   function choisir(r) {
-    maj((e) => ({ ...e, resultat: { grille: r.resultat.grille, criteres: r.resultat.criteres, cout: r.resultat.cout, graine: r.graine, signature: sig, duree: r.resultat.duree, genere_le: new Date().toISOString() } }))
+    maj((e) => ({ ...e, resultat: { grille: r.resultat.grille, criteres: r.resultat.criteres, cout: r.resultat.cout, graine: r.graine, signature: sig, duree: r.resultat.duree,
+      complet: r.resultat.complet, manquants: r.resultat.complet ? [] : r.resultat.nonPlaces, genere_le: new Date().toISOString() } }))
     setEtape(7)
   }
+  // une proposition partielle ne viole aucune contrainte : seules des heures manquent (volumes incomplets)
+  const sansViolation = (r) => r.violations.every((v) => MANQUES.includes(v.k))
   const complets = resultats.filter((r) => r.resultat.complet && !r.violations.length)
-  const echec = !enCours && resultats.length && !complets.length ? resultats[0] : null
+  const partiels = !enCours && !complets.length ? resultats.filter((r) => !r.resultat.complet && sansViolation(r)).sort((a, b) => a.resultat.nonPlaces.length - b.resultat.nonPlaces.length || a.resultat.cout - b.resultat.cout) : []
+  const echec = !enCours && resultats.length && !complets.length ? partiels[0] || resultats[0] : null
   const explications = useMemo(() => (echec ? expliquerEchec(config, echec.resultat.nonPlaces) : []), [echec, config])
 
   return (
@@ -195,10 +231,10 @@ export function EtapeGeneration({ etat, maj, config, setEtape, repondreQ }) {
           <h3 className="h6">{t("Propositions obtenues")}</h3>
           <p className="small text-muted">{t("Toutes respectent les contraintes obligatoires. Comparez leur confort puis choisissez-en une.")}</p>
           <div className="table-responsive"><table className="table table-sm small align-middle mb-0">
-            <thead><tr><th>{t("Proposition")}</th><th>{t("Heures creuses (classes)")}</th><th>{t("Heures creuses (enseignants)")}</th><th>{t("Répétitions dans la journée")}</th><th>{t("Jours de présence des enseignants")}</th><th>{t("Matières du matin placées l'après-midi")}</th><th>{t("Score (plus bas = mieux)")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Proposition")}</th><th>{t("Heures creuses (classes)")}</th><th>{t("Heures creuses (enseignants)")}</th><th>{t("Répétitions dans la journée")}</th><th>{t("Jours de présence des enseignants")}</th><th>{t("Matières du matin placées l'après-midi")}</th><th>{t("Heures isolées (enseignants)")}</th><th>{t("Score (plus bas = mieux)")}</th><th /></tr></thead>
             <tbody>{complets.map((r) => {
               const q = r.resultat.criteres, meilleur = Math.min(...complets.map((x) => x.resultat.cout)) === r.resultat.cout
-              return <tr key={r.variante} className={meilleur ? "table-success" : ""}><td>{r.variante + 1}{meilleur && complets.length > 1 ? ` (${t("la meilleure")})` : ""}</td><td>{q.trousClasses}</td><td>{q.trousEnseignants}</td><td>{q.repetitions}</td><td>{q.joursEnseignants}</td><td>{q.matiereApresMidi}</td><td>{Math.round(r.resultat.cout)}</td>
+              return <tr key={r.variante} className={meilleur ? "table-success" : ""}><td>{r.variante + 1}{meilleur && complets.length > 1 ? ` (${t("la meilleure")})` : ""}</td><td>{q.trousClasses}</td><td>{q.trousEnseignants}</td><td>{q.repetitions}</td><td>{q.joursEnseignants}</td><td>{q.matiereApresMidi}</td><td>{q.heuresIsolees ?? "—"}</td><td>{Math.round(r.resultat.cout)}</td>
                 <td><button type="button" className="btn btn-sm btn-primary" onClick={() => choisir(r)}>{t("Choisir")}</button></td></tr>
             })}</tbody></table></div>
         </div>)}
@@ -212,7 +248,12 @@ export function EtapeGeneration({ etat, maj, config, setEtape, repondreQ }) {
               {!!x.raisons.length && <ul className="small mb-1">{x.raisons.map((r, k) => <li key={k}>{tr(r)}</li>)}</ul>}
               {x.questions.map((q) => <Question key={q.id} q={q} joursOuvres={config.horaires.jours} onRepondre={(qq, v) => { repondreQ(qq, v); setResultats([]); setSuivi(null) }} />)}
             </div>))}
-          <p className="small text-muted mb-0">{t("Autres pistes : réduire certains volumes horaires ou permanences (étape 3), libérer des créneaux interdits, augmenter les maximums journaliers (étape 4), ajouter des salles spécialisées.")}</p>
+          <p className="small text-muted">{t("Autres pistes : réduire certains volumes horaires ou permanences (étape 3), libérer des créneaux interdits, augmenter les maximums journaliers (étape 4), ajouter des salles spécialisées.")}</p>
+          {!!partiels.length && <div className="d-flex flex-wrap gap-2 align-items-center">
+            <span className="small">{t("En attendant, vous pouvez examiner l'emploi du temps partiel (toutes les autres heures sont placées et optimisées) :")}</span>
+            {partiels.map((r) => <button key={r.variante} type="button" className="btn btn-sm btn-outline-primary" onClick={() => choisir(r)}>
+              {t("Proposition {v0} : {v1} heure(s) manquante(s)", { v0: r.variante + 1, v1: r.resultat.nonPlaces.length })}</button>)}
+          </div>}
         </div></div>)}
     </>
   )
