@@ -4,7 +4,40 @@
 //     servis par la coquille neutre de l'application (app-shell.html) avec « X-Robots-Tag: noindex, nofollow » ;
 //     adresse inconnue : même coquille, statut 404 (l'application affiche sa page « introuvable »).
 // cloudflare/_routes.json exclut les fichiers statiques (scripts, images, robots.txt, sitemap.xml…) : ils ne passent pas ici.
-import { estPagePublique, normaliser } from "../src/lib/seo-pages.js"
+import { actualiserPage, estPagePublique, normaliser } from "../src/lib/seo-pages.js"
+
+// Offres de la console « Tarifs et offres » (serveur), gardées 60 s dans le cache de Cloudflare : une modification dans la
+// console se voit sur les pages publiques en une minute au plus, sans republier le site.
+const CLE_OFFRES = "https://nexiaschool.com/__offres-serveur"
+async function offresServeur(env, waitUntil) {
+  try {
+    const cache = caches.default, cle = new Request(CLE_OFFRES)
+    const garde = await cache.match(cle)
+    if (garde) return await garde.json()
+    const base = (env.SUPABASE_URL || "").replace(/\/$/, ""), k = env.SUPABASE_CLE_PUBLIQUE
+    if (!base || !k) return null
+    const r = await fetch(`${base}/rest/v1/rpc/offres_publiques`, { method: "POST", headers: { apikey: k, "Content-Type": "application/json" }, body: "{}",
+                                                                   signal: AbortSignal.timeout(2500) })
+    if (!r.ok) return null
+    const o = await r.json()
+    if (!o?.etablissement || !o?.smarteval) return null
+    const mise = cache.put(cle, new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=60" } }))
+    if (waitUntil) waitUntil(mise); else await mise
+    return o
+  } catch { return null }                       // serveur injoignable : la page publiée est servie telle quelle
+}
+
+/** Page publique servie avec les offres en vigueur (balises, données structurées, données de départ de l'application). */
+async function pageAJour(reponse, chemin, env, waitUntil) {
+  const offres = await offresServeur(env, waitUntil)
+  // X-Nexia-Offres (diagnostic) : a-jour (page publiée = console), actualisees (page remise aux prix de la console), indisponible
+  if (!offres) return avec(reponse, 200, { "X-Nexia-Offres": "indisponible" })
+  const html = await reponse.text()
+  const nouveau = actualiserPage(html, chemin, offres)
+  const entetes = new Headers(reponse.headers)
+  entetes.delete("content-length"); entetes.delete("etag")
+  return avec(new Response(nouveau, { status: 200, headers: entetes }), 200, { "X-Nexia-Offres": nouveau === html ? "a-jour" : "actualisees" })
+}
 
 const CIBLES = [
   [/^\/mcp\/?$/, ""],
@@ -51,7 +84,7 @@ async function relais(request, env, url, cible) {
   return new Response(reponse.body, { status: reponse.status, statusText: reponse.statusText, headers: sortie })
 }
 
-export async function onRequest({ request, env, next }) {
+export async function onRequest({ request, env, next, waitUntil }) {
   const url = new URL(request.url)
   const cible = CIBLES.find(([motif]) => motif.test(url.pathname))
   if (cible) return relais(request, env, url, cible)
@@ -64,7 +97,7 @@ export async function onRequest({ request, env, next }) {
   const html = (reponse.headers.get("content-type") || "").includes("text/html")
   if (!html || reponse.status !== 200 || !["GET", "HEAD"].includes(request.method)) return reponse
   const chemin = url.pathname
-  if (estPagePublique(chemin) && normaliser(chemin) === (chemin === "/" ? "/" : chemin)) return avec(reponse, 200)
+  if (estPagePublique(chemin) && normaliser(chemin) === (chemin === "/" ? "/" : chemin)) return pageAJour(reponse, normaliser(chemin), env, waitUntil)
 
   // Application ou adresse inconnue : coquille neutre (sans le contenu pré-rendu d'une page publique), jamais indexée
   const coquille = await env.ASSETS.fetch(new URL("/app-shell", url))

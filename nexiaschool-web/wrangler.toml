@@ -15,3 +15,6 @@ compatibility_date = "2025-09-01"
 # Variables des Pages Functions (publiques : aucune donnée secrète ici)
 [vars]
 MCP_ORIGINE = "https://woxdqzocwqnrpfmxlsbq.supabase.co/functions/v1/mcp"
+# Offres de la console « Tarifs et offres » relues à chaque visite d'une page publique (clé publique, déjà dans le code du site)
+SUPABASE_URL = "https://woxdqzocwqnrpfmxlsbq.supabase.co"
+SUPABASE_CLE_PUBLIQUE = "sb_publishable_wfw2lxWPuDSEYWDvIh2BPg_BhO55ZfX"

@@ -3,7 +3,7 @@
 // (espace connecté, liens à jeton, connexion…) : « noindex, nofollow ». Hors nexiaschool.com (copie GitHub Pages) : jamais indexé.
 import { useEffect } from "react"
 import { useLocation } from "react-router-dom"
-import { IMAGE, NOM, PAGES, SITE, normaliser, urlCanonique } from "./seo-pages.js"
+import { IMAGE, NOM, PAGES, SITE, normaliser, pagesAvec, urlCanonique } from "./seo-pages.js"
 
 function balise(doc, selecteur, creer) {
   let e = doc.head.querySelector(selecteur)
@@ -18,7 +18,7 @@ const meta = (doc, attribut, nom, contenu) => {
 /** Consignes de la page pour un chemin donné : { indexer, titre?, description?, url? }. */
 export function metaPour(chemin, { principal = true } = {}) {
   const c = normaliser(chemin)
-  const p = PAGES[c]
+  const p = PAGES[c] && pagesAvec()[c]          // titres et descriptions selon les offres en vigueur
   if (!p || !principal) return { indexer: false, ...(p ? { titre: p.titre, description: p.description, url: urlCanonique(c) } : {}) }
   return { indexer: true, titre: p.titre, description: p.description, url: urlCanonique(c) }
 }

@@ -1,14 +1,42 @@
 // Référencement : source unique des pages publiques indexables (titres, descriptions, h1, fil d'Ariane, données structurées,
 // robots.txt). Module sans dépendance (ni React, ni import.meta.env) : lu par l'application (src/lib/seo.js), par le
 // pré-rendu (scripts/prerender.mjs), par le relais Cloudflare (functions/_middleware.js : liste des pages publiques) et par les tests.
-// Les prix viennent de offres-reference.json (copie des offres du serveur), jamais écrits à la main ici.
-import OFFRES from "./offres-reference.json" with { type: "json" }
+// Les prix viennent du serveur (offres_publiques, réglés dans la console « Tarifs et offres »), jamais écrits à la main ici :
+//  * au build, scripts/prerender.mjs lit les offres du serveur et les fixe (definirOffres) pour tout le pré-rendu ;
+//  * à chaque visite d'une page publique, le relais Cloudflare (functions/_middleware.js) relit les offres du serveur et
+//    régénère les balises et les données de départ si elles ont changé depuis la publication ;
+//  * dans le navigateur, offresInitiales() lit les offres glissées dans la page (balise #offres-serveur).
+// offres-reference.json n'est qu'un dernier recours (serveur injoignable au build), mis à jour à chaque build réussi.
+import REFERENCE from "./offres-reference.json" with { type: "json" }
 
 export const SITE = "https://nexiaschool.com"
 export const NOM = "NexIA School"
 export const IMAGE = `${SITE}/og/nexia-school-1200x630.png`
 export const LOGO = `${SITE}/logo-nexia-512.png`
-export { OFFRES }
+
+/** Fixe les offres à utiliser (pré-rendu, relais Cloudflare). Partagé entre copies du module via globalThis. */
+export function definirOffres(o) { if (o && o.etablissement && o.smarteval) globalThis.__NEXIA_OFFRES__ = o }
+
+/** Offres en vigueur : celles fixées (build, relais), sinon celles glissées dans la page, sinon la copie de référence. */
+export function offresInitiales() {
+  if (globalThis.__NEXIA_OFFRES__) return globalThis.__NEXIA_OFFRES__
+  if (typeof document !== "undefined") {
+    try { const n = document.getElementById("offres-serveur"); if (n) { definirOffres(JSON.parse(n.textContent)); if (globalThis.__NEXIA_OFFRES__) return globalThis.__NEXIA_OFFRES__ } }
+    catch { /* balise absente ou illisible : copie de référence */ }
+  }
+  return REFERENCE
+}
+/** Copie de référence (dernier recours). */
+export const OFFRES_REFERENCE = REFERENCE
+
+/** Deux jeux d'offres sont-ils identiques (ordre des clés indifférent) ? */
+export function memesOffres(a, b) {
+  const tri = (v) => (Array.isArray(v) ? v.map(tri) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().filter((k) => !k.startsWith("_")).map((k) => [k, tri(v[k])])) : v)
+  return JSON.stringify(tri(a)) === JSON.stringify(tri(b))
+}
+
+/** Balise des offres glissée dans une page (lue par offresInitiales dans le navigateur). */
+export const baliseOffres = (o) => `<script type="application/json" id="offres-serveur">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`
 
 /** Questions fréquentes de l'accueil (affichées par Landing.jsx et reprises dans les données structurées FAQPage). */
 export const FAQ_ACCUEIL = [
@@ -20,13 +48,14 @@ export const FAQ_ACCUEIL = [
 ]
 
 const fcfa = (n) => `${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`
-const E = OFFRES.etablissement, S = OFFRES.smarteval
 
 /**
- * Pages publiques indexables. chemin → { titre (≤ 60 car.), description (≤ 155), h1 (doit être celui affiché par la page),
- * ariane (libellé du fil d'Ariane), maj (AAAA-MM-JJ : date du dernier vrai changement de contenu) }.
+ * Pages publiques indexables, pour un jeu d'offres. chemin → { titre (≤ 60 car.), description (≤ 155), h1 (doit être celui
+ * affiché par la page), ariane (libellé du fil d'Ariane), maj (AAAA-MM-JJ : date du dernier vrai changement de contenu) }.
  */
-export const PAGES = {
+export function pagesAvec(o = offresInitiales()) {
+  const E = o.etablissement, S = o.smarteval
+  return {
   "/": {
     titre: "Logiciel de gestion scolaire au Cameroun | NexIA School",
     description: `Notes, bulletins A4 avec QR code, discipline, frais de scolarité et espace parents. Offre gratuite jusqu'à ${E.decouverte.max_eleves} élèves pour essayer en ligne.`,
@@ -81,7 +110,10 @@ export const PAGES = {
     h1: "Conditions d'utilisation",
     ariane: "Conditions", maj: "2026-11-25",
   },
+  }
 }
+/** Pages publiques (liste, h1, fil d'Ariane, dates) ; titres et descriptions des offres en vigueur : pagesAvec(). */
+export const PAGES = pagesAvec(REFERENCE)
 
 /** Adresse absolue canonique d'un chemin (« / » garde son slash, les autres n'en ont pas). */
 export const urlCanonique = (chemin) => SITE + (chemin === "/" ? "/" : chemin)
@@ -92,7 +124,7 @@ export const normaliser = (chemin) => (String(chemin || "/").split(/[?#]/)[0].re
 export const estPagePublique = (chemin) => Object.prototype.hasOwnProperty.call(PAGES, normaliser(chemin))
 
 const ORG = { "@id": `${SITE}/#organisation` }
-const offre = (name, price, description, url) => ({ "@type": "Offer", name, price: String(price), priceCurrency: OFFRES.devise, description, url })
+const offre = (devise, name, price, description, url) => ({ "@type": "Offer", name, price: String(price), priceCurrency: devise, description, url })
 
 function filAriane(chemin) {
   if (chemin === "/") return null
@@ -103,9 +135,10 @@ function filAriane(chemin) {
   return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: el.map((e, i) => ({ "@type": "ListItem", position: i + 1, ...e })) }
 }
 
-/** Données structurées (JSON-LD) d'une page : uniquement ce qui est visible sur la page. */
-export function donneesStructurees(chemin) {
+/** Données structurées (JSON-LD) d'une page, pour les offres en vigueur : uniquement ce qui est visible sur la page. */
+export function donneesStructurees(chemin, o = offresInitiales()) {
   if (!PAGES[chemin]) return []
+  const E = o.etablissement, S = o.smarteval, d = o.devise || "XAF"
   const blocs = [filAriane(chemin)]
   if (chemin === "/") blocs.push(
     { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE}/#organisation`, name: NOM, legalName: "NexIA",
@@ -120,17 +153,17 @@ export function donneesStructurees(chemin) {
       applicationCategory: ["EducationalApplication", "BusinessApplication"], operatingSystem: "Web", image: LOGO,
       description: "Logiciel de gestion scolaire en ligne : notes, bulletins, discipline, frais de scolarité et espace parents.", publisher: ORG,
       offers: [
-        offre("Découverte", 0, `Gratuit pendant ${E.decouverte.duree_jours} jours, jusqu'à ${E.decouverte.max_eleves} élèves et ${E.decouverte.max_personnel} comptes du personnel.`, `${SITE}/tarifs`),
-        offre("Premium", E.minimum_annuel, `${fcfa(E.prix_eleve)} par élève et par an, minimum ${fcfa(E.minimum_annuel)} par an.`, `${SITE}/tarifs`)] })
+        offre(d, "Découverte", 0, `Gratuit pendant ${E.decouverte.duree_jours} jours, jusqu'à ${E.decouverte.max_eleves} élèves et ${E.decouverte.max_personnel} comptes du personnel.`, `${SITE}/tarifs`),
+        offre(d, "Premium", E.minimum_annuel, `${fcfa(E.prix_eleve)} par élève et par an, minimum ${fcfa(E.minimum_annuel)} par an.`, `${SITE}/tarifs`)] })
   if (chemin === "/tarifs/smarteval") blocs.push(
     { "@context": "https://schema.org", "@type": "Product", name: "SmartEval", image: LOGO, url: `${SITE}/tarifs/smarteval`,
       description: "Évaluations en ligne pour enseignants avec correction automatique et analyse par l'IA de l'enseignant.",
       brand: { "@type": "Brand", name: NOM },
       offers: [
-        offre("Découverte", 0, `${S.decouverte.evaluations} évaluation publiée, ${S.decouverte.soumissions} réponses d'élèves, valable ${S.decouverte.duree_jours} jours.`, `${SITE}/tarifs/smarteval`),
-        offre("Enseignant", S.prix_annuel, `Par an : ${S.credits} évaluations publiées, ${S.soumissions_max} réponses par évaluation.`, `${SITE}/tarifs/smarteval`),
-        offre("Pack", S.pack.prix, `${S.pack.credits} évaluations.`, `${SITE}/tarifs/smarteval`),
-        offre("Groupe", S.groupe.prix_annuel, `Par an : jusqu'à ${S.groupe.membres_max} enseignants d'une même matière, ${S.groupe.credits_membre} évaluations chacun.`, `${SITE}/tarifs/smarteval`)] })
+        offre(d, "Découverte", 0, `${S.decouverte.evaluations} évaluation(s) publiée(s), ${S.decouverte.soumissions} réponses d'élèves, valable ${S.decouverte.duree_jours} jours.`, `${SITE}/tarifs/smarteval`),
+        offre(d, "Enseignant", S.prix_annuel, `Par an : ${S.credits} évaluations publiées, ${S.soumissions_max} réponses par évaluation.`, `${SITE}/tarifs/smarteval`),
+        ...(S.pack ? [offre(d, "Pack", S.pack.prix, `${S.pack.credits} évaluations.`, `${SITE}/tarifs/smarteval`)] : []),
+        ...(S.groupe ? [offre(d, "Groupe", S.groupe.prix_annuel, `Par an : jusqu'à ${S.groupe.membres_max} enseignants d'une même matière, ${S.groupe.credits_membre} évaluations chacun.`, `${SITE}/tarifs/smarteval`)] : [])] })
   return blocs.filter(Boolean)
 }
 
@@ -156,9 +189,38 @@ export function sitemap() {
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
-/** Balises <head> d'une page publique (indexer = false hors nexiaschool.com, copie GitHub Pages). */
-export function tete(chemin, { indexer = true } = {}) {
-  const p = PAGES[chemin], url = urlCanonique(chemin)
+/** Repères encadrant les balises <head> d'une page pré-rendue : le relais Cloudflare les régénère si les offres ont changé. */
+export const REPERES_TETE = ["<!--tete-debut-->", "<!--tete-fin-->"]
+
+/** Bloc <head> complet d'une page publique : repères, balises de référencement et offres glissées pour l'application. */
+export function blocTete(chemin, { indexer = true, offres = offresInitiales() } = {}) {
+  return `${REPERES_TETE[0]}\n    ${tete(chemin, { indexer, offres })}\n    ${baliseOffres(offres)}\n    ${REPERES_TETE[1]}`
+}
+
+/** Offres glissées dans une page (balise #offres-serveur) ; null si absentes ou illisibles. */
+export function offresDeLaPage(html) {
+  const m = /<script type="application\/json" id="offres-serveur">([\s\S]*?)<\/script>/.exec(html || "")
+  try { return m ? JSON.parse(m[1]) : null } catch { return null }
+}
+
+/**
+ * Page publique pré-rendue, remise aux offres en vigueur : balises régénérées, offres glissées à jour, et l'application
+ * prévenue (data-offres-changees) qu'elle doit redessiner la page au lieu de reprendre le HTML. Page inchangée si les offres
+ * sont les mêmes, si elles sont invalides ou si la page n'a pas de repères.
+ */
+export function actualiserPage(html, chemin, offres) {
+  if (!offres?.etablissement || !offres?.smarteval || !PAGES[chemin]) return html
+  const [a, b] = REPERES_TETE, i = html.indexOf(a), j = html.indexOf(b)
+  if (i < 0 || j < i) return html
+  const publiees = offresDeLaPage(html)
+  if (publiees && memesOffres(publiees, offres)) return html
+  return html.slice(0, i) + blocTete(chemin, { offres }) + html.slice(j + b.length)
+    .replace('<div id="racine" data-chemin="', '<div id="racine" data-offres-changees="1" data-chemin="')
+}
+
+/** Balises <head> d'une page publique, pour les offres en vigueur (indexer = false hors nexiaschool.com, copie GitHub Pages). */
+export function tete(chemin, { indexer = true, offres = offresInitiales() } = {}) {
+  const p = pagesAvec(offres)[chemin], url = urlCanonique(chemin)
   return [
     `<title>${esc(p.titre)}</title>`,
     `<meta name="description" content="${esc(p.description)}" />`,
@@ -178,6 +240,6 @@ export function tete(chemin, { indexer = true } = {}) {
     `<meta name="twitter:title" content="${esc(p.titre)}" />`,
     `<meta name="twitter:description" content="${esc(p.description)}" />`,
     `<meta name="twitter:image" content="${IMAGE}" />`,
-    ...donneesStructurees(chemin).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`),
+    ...donneesStructurees(chemin, offres).map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`),
   ].join("\n    ")
 }

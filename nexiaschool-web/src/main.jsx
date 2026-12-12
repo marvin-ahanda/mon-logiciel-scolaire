@@ -12,13 +12,14 @@ import { installerSignalement } from "./lib/signalement.js"
 installerSignalement()
 
 // Page publique pré-rendue (data-chemin) : React reprend le HTML déjà affiché (hydratation) si l'adresse est la même et que le
-// visiteur n'a pas de session (rendu identique à celui du build). Sinon (utilisateur connecté, autre adresse), rendu normal.
+// visiteur n'a pas de session (rendu identique à celui du build). Sinon (utilisateur connecté, autre adresse, prix modifiés dans
+// la console depuis la publication : data-offres-changees posé par le relais Cloudflare), rendu normal.
 const racine = document.getElementById("racine")
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 const chemin = normaliser(location.pathname.startsWith(base) ? location.pathname.slice(base.length) : location.pathname)
 const arbre = <StrictMode><LangueProvider><App /></LangueProvider></StrictMode>
 preparerLangue().then(() => {
-  if (racine.dataset.chemin === chemin && langueCourante() === "fr" && !sessionLocale() && !/[?&#](code|error|access_token)=/.test(location.search + location.hash)) {
+  if (racine.dataset.chemin === chemin && !racine.dataset.offresChangees && langueCourante() === "fr" && !sessionLocale() && !/[?&#](code|error|access_token)=/.test(location.search + location.hash)) {
     hydrateRoot(racine, arbre)
   } else {
     createRoot(racine).render(arbre)

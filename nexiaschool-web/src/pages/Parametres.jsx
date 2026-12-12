@@ -11,7 +11,7 @@ import { useSession } from "../Session.jsx"
 import { rpc, supabase, toutCharger, verifier } from "../supabase.js"
 import { t, locale } from "../i18n.jsx"
 import { Cadenas, Verrou } from "../composants/Offre.jsx"
-import { LIBELLES_FONCTIONS, NOMS_OFFRES, PLAFONDS } from "../lib/offres.js"
+import { LIBELLES_FONCTIONS, NOMS_OFFRES } from "../lib/offres.js"
 
 const ParametresTransition = lazy(() => import("./ParametresTransition.jsx"))
 const ParametresParcours = lazy(() => import("./ParametresParcours.jsx"))
@@ -77,7 +77,10 @@ export default function Parametres() {
 function OffreActuelle() {
   const { etablissement, offre, offertes, aOffre } = useSession()
   const echue = offre === "expiree"
-  const plafond = offre === "decouverte" && !aOffre("plafonds") ? PLAFONDS.decouverte : null
+  // plafonds de l'offre Découverte : ceux réglés dans la console (offres_publiques), jamais une valeur écrite ici
+  const [offres] = useDonnees(() => (offre === "decouverte" && !aOffre("plafonds") ? rpc("offres_publiques") : Promise.resolve(null)), [offre])
+  const d = offres?.etablissement?.decouverte
+  const plafond = d ? { eleves: d.max_eleves, personnels: d.max_personnel } : null
   return (
     <div className={"card mb-3 carte-offre" + (echue ? " border-warning" : "")} data-offre={offre}><div className="card-body py-2 d-flex flex-wrap align-items-center gap-2">
       <span>{t("Offre actuelle :")}</span><span className="badge text-bg-primary fs-6">{t(NOMS_OFFRES[offre])}</span>

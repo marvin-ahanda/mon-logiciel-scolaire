@@ -5,7 +5,23 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { PAGES, robots, sitemap, tete } from "../src/lib/seo-pages.js"
+import { PAGES, blocTete, definirOffres, offresInitiales, robots, sitemap } from "../src/lib/seo-pages.js"
+
+// Offres de la console « Tarifs et offres », lues sur le serveur au moment du build (repli : copie de référence) :
+// tout le pré-rendu (textes, prix, balises, données de départ) les reprend.
+async function offresDuServeur() {
+  const url = (process.env.VITE_SUPABASE_URL || "").replace(/\/$/, ""), cle = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
+  if (!url || !cle) return null
+  try {
+    const r = await fetch(`${url}/rest/v1/rpc/offres_publiques`, { method: "POST", headers: { apikey: cle, "Content-Type": "application/json" }, body: "{}",
+                                                                  signal: AbortSignal.timeout(15000) })
+    const o = r.ok ? await r.json() : null
+    return o?.etablissement && o?.smarteval ? o : null
+  } catch { return null }
+}
+const offresServeur = await offresDuServeur()
+if (offresServeur) { definirOffres(offresServeur); console.log("offres : lues sur le serveur") }
+else console.warn("offres : serveur injoignable, copie de référence utilisée (le relais Cloudflare les corrigera à la visite)")
 
 const BASE = (process.env.BASE_PATH || "/").replace(/\/?$/, "/")
 const principal = BASE === "/"
@@ -27,7 +43,7 @@ for (const chemin of Object.keys(PAGES)) {
   if (nbH1(corps) !== 1) throw new Error(`${chemin} : ${nbH1(corps)} h1 au lieu d'un seul`)
   const h1 = decoder(texteH1(corps) || "")
   if (h1 !== PAGES[chemin].h1) throw new Error(`${chemin} : h1 affiché « ${h1} » ≠ « ${PAGES[chemin].h1} » (src/lib/seo-pages.js)`)
-  const html = remplir(tete(chemin, { indexer: principal }), corps).replace('<div id="racine">', `<div id="racine" data-chemin="${chemin}">`)
+  const html = remplir(blocTete(chemin, { indexer: principal, offres: offresInitiales() }), corps).replace('<div id="racine">', `<div id="racine" data-chemin="${chemin}">`)
   const fichier = path.join(dist, chemin === "/" ? "index.html" : `${chemin.slice(1)}.html`)   // « /tarifs » → tarifs.html (pas de barre finale)
   await fs.mkdir(path.dirname(fichier), { recursive: true })
   await fs.writeFile(fichier, html)

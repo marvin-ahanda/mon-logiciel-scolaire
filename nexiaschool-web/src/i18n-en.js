@@ -6606,3 +6606,9 @@ Object.assign(EN, {
   "{v0} sans résultats pour cette période.": "{v0} without results for this period.",
   "{v0} sans résultats officiels pour cette période (cochez « Inclure les résultats provisoires » pour les voir).": "{v0} without official results for this period (tick “Include provisional results” to see them).",
 })
+
+// Durées réglées dans la console « Tarifs et offres »
+Object.assign(EN, {
+  "Valable {v0} mois à compter de la souscription": "Valid for {v0} months from subscription",
+  "Absolument toutes les fonctionnalités de l'application, présentes et futures, valables {v0} mois à compter de la souscription.": "Absolutely every feature of the application, present and future, valid for {v0} months from subscription.",
+})

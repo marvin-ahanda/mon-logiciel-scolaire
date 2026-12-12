@@ -6,7 +6,8 @@ import { Link } from "react-router-dom"
 import "@fontsource-variable/inter"
 import { ChoixLangue, t } from "../i18n.jsx"
 import { EDITEUR } from "../lib/editeur.js"
-import { FAQ_ACCUEIL, OFFRES } from "../lib/seo-pages.js"
+import { FAQ_ACCUEIL, offresInitiales } from "../lib/seo-pages.js"
+import { LIBELLES_FONCTIONS } from "../lib/offres.js"
 import { connexionGoogle, rpc } from "../supabase.js"
 import { CoverflowCarousel } from "@/components/ui/coverflow-carousel.jsx"
 import "../accueil.css"
@@ -165,8 +166,8 @@ export default function Landing() {
   const [actif, setActif] = useState("#fonctionnalites")
   const racine = useRef(null)
   useApparition(racine)
-  // configuration commerciale publique : copie de référence au pré-rendu, puis valeurs du serveur
-  const [offres, setOffres] = useState(OFFRES)
+  // configuration commerciale (console « Tarifs et offres ») : offres glissées dans la page par le serveur, puis relues
+  const [offres, setOffres] = useState(offresInitiales)
   useEffect(() => { rpc("offres_publiques").then(setOffres).catch(() => {}) }, [])
   useEffect(() => {                       // menu : la section visible est mise en avant (comme l'onglet blanc du modèle)
     const obs = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActif("#" + e.target.id)), { rootMargin: "-45% 0px -50% 0px" })
@@ -279,14 +280,15 @@ export default function Landing() {
                 <div className="ac-offre-tete"><h3>{t("Découverte")}</h3></div>
                 <p className="ac-prix">{t("Gratuit")}</p>
                 <p className="ac-prix-sous">{offres ? t("{v0} jours, jusqu'à {v1} élèves", { v0: offres.etablissement.decouverte.duree_jours, v1: offres.etablissement.decouverte.max_eleves }) : "…"}</p>
-                <ul>{["Saisie des notes, moyennes et rangs", "Bulletins PDF", "Appel du jour", "Import Excel des élèves, classes et matières", "Mode hors ligne"].map((x) => <li key={x}><Icone nom="check" />{t(x)}</li>)}</ul>
+                <ul>{[...offres.etablissement.decouverte.fonctions.map((f) => LIBELLES_FONCTIONS[f] || f).slice(0, 5), "Mode hors ligne"].map((x) => <li key={x}><Icone nom="check" />{t(x)}</li>)}</ul>
                 <Commencer libelle="Commencer gratuitement" petit clair />
               </article>
               <article className="ac-offre ac-offre-phare ac-apparait">
                 <div className="ac-offre-tete"><h3>{t("Premium")}</h3><span className="ac-badge">{t("Toutes les fonctionnalités")}</span></div>
                 <p className="ac-prix">{offres ? fcfa(offres.etablissement.prix_eleve) : "…"}</p>
                 <p className="ac-prix-sous">{offres ? t("par élève et par an · minimum {v0}", { v0: fcfa(offres.etablissement.minimum_annuel) }) : ""}</p>
-                <ul>{["Absolument toutes les fonctionnalités de l'application", "Discipline, finances, parents, SmartEval, emplois du temps", "Statistiques, IA intégrée, API et MCP", "Capacité ajustable : vous ne payez que la différence", "Valable 12 mois à compter de la souscription"].map((x) => <li key={x}><Icone nom="check" />{t(x)}</li>)}</ul>
+                <ul>{["Absolument toutes les fonctionnalités de l'application", "Discipline, finances, parents, SmartEval, emplois du temps", "Statistiques, IA intégrée, API et MCP", "Capacité ajustable : vous ne payez que la différence"].map((x) => <li key={x}><Icone nom="check" />{t(x)}</li>)}
+                  <li><Icone nom="check" />{t("Valable {v0} mois à compter de la souscription", { v0: offres.etablissement.duree_mois })}</li></ul>
                 <Link className="ac-pilule ac-pilule-petite" to="/tarifs"><span>{t("Calculer mon tarif")}</span><span className="ac-pilule-rond"><Icone nom="fleche" /></span></Link>
               </article>
               <article className="ac-offre ac-apparait">

@@ -5,7 +5,7 @@ import { Link } from "react-router-dom"
 import { Alerte, Chargement, useDonnees } from "../composants/Communs.jsx"
 import { LIBELLES_FONCTIONS, montantEtablissement } from "../lib/offres.js"
 import { rpc } from "../supabase.js"
-import { OFFRES } from "../lib/seo-pages.js"
+import { offresInitiales } from "../lib/seo-pages.js"
 import { ChoixLangue, locale, t } from "../i18n.jsx"
 
 const fcfa = (n) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(Number(n || 0)).replace(/[  ]/g, " ")} FCFA`
@@ -25,7 +25,7 @@ function Cadre({ children }) {
 }
 
 // Copie de référence des offres (pré-rendu, premier affichage), remplacée par les valeurs du serveur dès leur arrivée
-const useOffres = () => { const [o, erreur] = useDonnees(() => rpc("offres_publiques"), []); return [o || OFFRES, erreur] }
+const useOffres = () => { const [o, erreur] = useDonnees(() => rpc("offres_publiques"), []); return [o || offresInitiales(), erreur] }
 
 export function TarifsEtablissements() {
   const [o, erreur] = useOffres()
@@ -50,7 +50,7 @@ export function TarifsEtablissements() {
         </div></div></div>
         <div className="col-lg-7"><div className="card h-100 border-primary shadow"><div className="card-body p-4">
           <div className="d-flex justify-content-between align-items-start"><h2 className="h4">{t("Premium")}</h2><span className="badge text-bg-primary">{t("Toutes les fonctionnalités")}</span></div>
-          <p className="small text-muted">{t("Absolument toutes les fonctionnalités de l'application, présentes et futures, valables 12 mois à compter de la souscription.")}</p>
+          <p className="small text-muted">{t("Absolument toutes les fonctionnalités de l'application, présentes et futures, valables {v0} mois à compter de la souscription.", { v0: e.duree_mois })}</p>
           <label className="form-label fw-semibold" htmlFor="t-effectif">{t("Nombre d'élèves de votre établissement")}</label>
           <input id="t-effectif" type="range" className="form-range" min={0} max={3000} step={10} value={Math.min(n, 3000)} onChange={(x) => setEffectif(x.target.value)} />
           <div className="d-flex align-items-center gap-2 mb-3">
@@ -96,7 +96,7 @@ export function TarifsSmartEval() {
           t("Connexion à votre assistant IA : rubrique « IA » incluse"),
           t("Valable {v0} jours", { v0: s.decouverte.duree_jours }), t("Une seule fois par adresse e-mail")], "/smarteval/inscription", t("Essayer gratuitement"))}
         {carte(t("SmartEval Enseignant"), `${fcfa(s.prix_annuel)} / ${t("an")}`, [t("{v0} évaluations publiées", { v0: s.credits }),
-          t("{v0} réponses par évaluation", { v0: s.soumissions_max }), t("Connexion à votre IA (MCP), anonymisation"), t("Valable 12 mois à compter de la souscription")],
+          t("{v0} réponses par évaluation", { v0: s.soumissions_max }), t("Connexion à votre IA (MCP), anonymisation"), t("Valable {v0} mois à compter de la souscription", { v0: s.duree_mois })],
           "/smarteval/inscription", t("Souscrire"), true)}
         {s.pack && carte(t("Pack de crédits"), fcfa(s.pack.prix), [t("{v0} évaluations supplémentaires", { v0: s.pack.credits }), t("Pour les abonnés SmartEval Enseignant")],
           "/smarteval/connexion", t("Acheter un pack"))}

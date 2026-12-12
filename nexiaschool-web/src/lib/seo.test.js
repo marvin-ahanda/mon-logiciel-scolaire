@@ -2,7 +2,8 @@
 // Le contenu pré-rendu lui-même (un seul h1, égal à celui de seo-pages.js) est vérifié à chaque build par scripts/prerender.mjs.
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
-import { FAQ_ACCUEIL, OFFRES, PAGES, REGLES_ROBOTS, SITE, donneesStructurees, estPagePublique, normaliser, robots, sitemap, tete, urlCanonique } from "./seo-pages.js"
+import { join } from "node:path"
+import { FAQ_ACCUEIL, OFFRES_REFERENCE as OFFRES, PAGES, REGLES_ROBOTS, SITE, actualiserPage, blocTete, donneesStructurees, estPagePublique, memesOffres, normaliser, offresDeLaPage, pagesAvec, robots, sitemap, tete, urlCanonique } from "./seo-pages.js"
 import { appliquerSeo, metaPour } from "./seo.js"
 import { langueDeLaPage } from "../i18n.jsx"
 import { APPLICATION } from "../../functions/_middleware.js"
@@ -95,7 +96,7 @@ describe("balises et données structurées", () => {
     expect(PAGES["/tarifs"].titre).toContain(`${e.prix_eleve} FCFA`)
     const se = Object.fromEntries(donneesStructurees("/tarifs/smarteval")[1].offers.map((o) => [o.name, Number(o.price)]))
     expect(se).toEqual({ "Découverte": 0, Enseignant: s.prix_annuel, Pack: s.pack.prix, Groupe: s.groupe.prix_annuel })
-    const tout = JSON.stringify(Object.keys(PAGES).flatMap(donneesStructurees))
+    const tout = JSON.stringify(Object.keys(PAGES).flatMap((c) => donneesStructurees(c)))
     expect(tout).not.toMatch(/aggregateRating|"review"/)
   })
 })
@@ -136,5 +137,47 @@ describe("consignes d'indexation dans l'application", () => {
   })
   it("copie hors nexiaschool.com : même une page publique reste en noindex", () => {
     expect(metaPour("/tarifs", { principal: false }).indexer).toBe(false)
+  })
+})
+
+describe("prix réglés dans la console « Tarifs et offres »", () => {
+  const nouvelles = structuredClone(OFFRES)
+  nouvelles.etablissement.prix_eleve = 750; nouvelles.etablissement.minimum_annuel = 60000
+  nouvelles.smarteval.prix_annuel = 7000; nouvelles.smarteval.pack = null
+  const page = (o) => `<html><head>${blocTete("/tarifs", { offres: o })}</head><body><div id="racine" data-chemin="/tarifs"><h1>x</h1></div></body></html>`
+
+  it("titres, descriptions et données structurées suivent les offres données", () => {
+    expect(pagesAvec(nouvelles)["/tarifs"].titre).toContain("750 FCFA")
+    expect(donneesStructurees("/tarifs", nouvelles)[1].offers.find((o) => o.name === "Premium").price).toBe("60000")
+    const se = donneesStructurees("/tarifs/smarteval", nouvelles)[1].offers.map((o) => o.name)
+    expect(se).toEqual(["Découverte", "Enseignant", "Groupe"])            // pack désactivé dans la console : plus annoncé
+  })
+
+  it("le relais régénère la page publiée quand les prix ont changé, et prévient l'application", () => {
+    const publiee = page(OFFRES)
+    const servie = actualiserPage(publiee, "/tarifs", nouvelles)
+    expect(servie).toContain("<title>Tarifs logiciel de gestion scolaire : 750 FCFA par élève</title>")
+    expect(servie).not.toContain(`: ${OFFRES.etablissement.prix_eleve} FCFA par élève</title>`)
+    expect(memesOffres(offresDeLaPage(servie), nouvelles)).toBe(true)
+    expect(servie).toContain('<div id="racine" data-offres-changees="1" data-chemin="/tarifs">')
+    expect((servie.match(/<!--tete-debut-->/g) || []).length).toBe(1)
+  })
+
+  it("page inchangée si les prix sont les mêmes, invalides, ou pour une page non publique", () => {
+    const publiee = page(OFFRES)
+    expect(actualiserPage(publiee, "/tarifs", structuredClone(OFFRES))).toBe(publiee)
+    expect(actualiserPage(publiee, "/tarifs", { erreur: "x" })).toBe(publiee)
+    expect(actualiserPage(publiee, "/notes", nouvelles)).toBe(publiee)
+    expect(actualiserPage("<html>sans repères</html>", "/tarifs", nouvelles)).toBe("<html>sans repères</html>")
+  })
+
+  it("plus aucun prix ni plafond écrit en dur dans les pages qui les affichent", () => {
+    const lire = (f) => readFileSync(join(__dirname, "..", f), "utf8")
+    expect(lire("pages/Tarifs.jsx")).not.toMatch(/Valable 12 mois|valables 12 mois|OFFRES\b/)
+    expect(lire("pages/Landing.jsx")).not.toMatch(/Valable 12 mois|\bOFFRES\b/)
+    expect(lire("pages/Parametres.jsx")).not.toMatch(/PLAFONDS/)
+    expect(lire("lib/offres.js")).not.toMatch(/PLAFONDS/)
+    expect(lire("../functions/_middleware.js")).toContain("actualiserPage(html, chemin, offres)")
+    expect(lire("../scripts/prerender.mjs")).toContain("rpc/offres_publiques")
   })
 })

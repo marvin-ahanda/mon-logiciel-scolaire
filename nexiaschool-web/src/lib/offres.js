@@ -70,7 +70,6 @@ export function fonctionDuChemin(chemin) {
 }
 
 /** Plafonds de l'offre Découverte (valeurs par défaut ; la capacité réelle est lue sur le serveur : etat_abonnement). */
-export const PLAFONDS = { decouverte: { eleves: 50, personnels: 10 } }
 
 /** Toutes les fonctionnalités réglables, dans l'ordre d'affichage de la console. */
 export const FONCTIONS = ["notes", "appel", "bulletins", "excel_base", "plafonds", "discipline", "finances", "decisions", "qr", "excel",
